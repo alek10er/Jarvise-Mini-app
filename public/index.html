@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>VOICETECH</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0a0a0a;
+        --glass: rgba(255, 255, 255, 0.08);
+        --glass-strong: rgba(255, 255, 255, 0.16);
+        --border: rgba(255, 255, 255, 0.2);
+        --text: #ffffff;
+        --muted: rgba(255, 255, 255, 0.7);
+        --accent: #ffffff;
+      }
+
+      * {
+        box-sizing: border-box;
+        font-family: "Inter", "Segoe UI", sans-serif;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at top, #1a1a1a, #050505 55%, #000000);
+        color: var(--text);
+        padding: 24px;
+      }
+
+      .app {
+        width: min(920px, 100%);
+        padding: 32px;
+        border-radius: 24px;
+        background: var(--glass);
+        border: 1px solid var(--border);
+        backdrop-filter: blur(22px);
+        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
+      }
+
+      .header {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin-bottom: 28px;
+      }
+
+      .title {
+        font-size: 32px;
+        letter-spacing: 2px;
+        font-weight: 700;
+      }
+
+      .subtitle {
+        color: var(--muted);
+        text-transform: uppercase;
+        font-size: 12px;
+        letter-spacing: 3px;
+      }
+
+      .loader {
+        padding: 24px;
+        text-align: center;
+        border-radius: 20px;
+        background: var(--glass-strong);
+        border: 1px solid var(--border);
+      }
+
+      .section {
+        display: none;
+      }
+
+      .section.active {
+        display: block;
+      }
+
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 14px 22px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--accent);
+        color: #000000;
+        font-weight: 600;
+        cursor: pointer;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+      }
+
+      .button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 10px 30px rgba(255, 255, 255, 0.2);
+      }
+
+      .button.secondary {
+        background: transparent;
+        color: var(--text);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+        gap: 16px;
+        margin-top: 20px;
+      }
+
+      .tile {
+        padding: 18px;
+        border-radius: 18px;
+        background: var(--glass);
+        border: 1px solid var(--border);
+        backdrop-filter: blur(18px);
+        cursor: pointer;
+        transition: transform 0.2s ease, border 0.2s ease;
+      }
+
+      .tile:hover {
+        transform: translateY(-2px);
+        border-color: rgba(255, 255, 255, 0.4);
+      }
+
+      .tile span {
+        display: block;
+        font-size: 14px;
+        color: var(--muted);
+      }
+
+      .tile strong {
+        font-size: 20px;
+        margin-top: 4px;
+      }
+
+      .key-box {
+        padding: 20px;
+        border-radius: 16px;
+        background: var(--glass-strong);
+        border: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .key-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .key {
+        font-size: 16px;
+        font-weight: 600;
+        word-break: break-all;
+      }
+
+      .stack {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .footer {
+        margin-top: 28px;
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+
+      .promo {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+
+      .promo input {
+        padding: 10px 14px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.12);
+        color: var(--text);
+        flex: 1 1 180px;
+      }
+
+      .link {
+        color: var(--text);
+        text-decoration: none;
+        padding: 12px 18px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.08);
+      }
+
+      .muted {
+        color: var(--muted);
+        font-size: 14px;
+      }
+
+      @media (max-width: 600px) {
+        .app {
+          padding: 24px;
+        }
+
+        .button,
+        .link {
+          width: 100%;
+        }
+
+        .promo {
+          width: 100%;
+        }
+
+        .key-row {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+
+        .footer {
+          flex-direction: column;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <div class="header">
+        <div class="title">VOICETECH</div>
+        <div class="subtitle">SMART ASSISTANTS</div>
+      </div>
+
+      <div id="loader" class="loader">Подключаемся к VOICETECH...</div>
+
+      <section id="state-no-key" class="section">
+        <div class="stack">
+          <button id="activate-key" class="button">Активировать ключ</button>
+          <div class="muted">Активировать ключ на...</div>
+          <div class="muted">Donation to educational project</div>
+        </div>
+
+        <div class="grid" id="price-grid">
+          <div class="tile" data-months="1">
+            <span>1 месяц</span>
+            <strong>100 ⭐</strong>
+          </div>
+          <div class="tile" data-months="3">
+            <span>3 месяца</span>
+            <strong>250 ⭐</strong>
+          </div>
+          <div class="tile" data-months="6">
+            <span>6 месяцев</span>
+            <strong>450 ⭐</strong>
+          </div>
+          <div class="tile" data-months="0">
+            <span>Навсегда</span>
+            <strong>999 ⭐</strong>
+          </div>
+        </div>
+      </section>
+
+      <section id="state-has-key" class="section">
+        <div class="key-box">
+          <div class="key-row">
+            <div>
+              <div class="muted">Ключ</div>
+              <div id="key-value" class="key"></div>
+            </div>
+            <button id="copy-key" class="button secondary">Скопировать</button>
+          </div>
+          <button id="regenerate" class="button">Регенерировать ключ</button>
+          <div class="muted" id="device-count">Устройств: 0</div>
+          <button id="download" class="button">Скачать программу</button>
+          <button id="account" class="button secondary">Аккаунт</button>
+          <div id="expiry" class="muted"></div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <div class="promo">
+          <button id="promo-toggle" class="button secondary">Промокод</button>
+          <input id="promo-input" type="text" placeholder="VOICETECH" hidden />
+          <button id="promo-apply" class="button" hidden>Активировать</button>
+          <button id="promo-cancel" class="button secondary" hidden>Отмена</button>
+        </div>
+        <a class="link" href="/FAQ.html">Инструкция</a>
+      </footer>
+    </main>
+
+    <script>
+      const stateNoKey = document.getElementById("state-no-key");
+      const stateHasKey = document.getElementById("state-has-key");
+      const loader = document.getElementById("loader");
+      const keyValue = document.getElementById("key-value");
+      const expiryEl = document.getElementById("expiry");
+      const deviceCount = document.getElementById("device-count");
+      const promoToggle = document.getElementById("promo-toggle");
+      const promoInput = document.getElementById("promo-input");
+      const promoApply = document.getElementById("promo-apply");
+      const promoCancel = document.getElementById("promo-cancel");
+      const downloadButton = document.getElementById("download");
+
+      let telegramId = null;
+      let downloadLink = "";
+
+      const showSection = (hasKey) => {
+        loader.style.display = "none";
+        stateNoKey.classList.toggle("active", !hasKey);
+        stateHasKey.classList.toggle("active", hasKey);
+      };
+
+      const formatExpiry = (expiry) => {
+        if (!expiry) {
+          return "Статус: пожизненный доступ";
+        }
+        const date = new Date(expiry);
+        return `Действует до: ${date.toLocaleDateString("ru-RU")}`;
+      };
+
+      const hasActiveKey = (key, expiry) => {
+        if (!key) return false;
+        if (!expiry) return true;
+        return new Date(expiry).getTime() > Date.now();
+      };
+
+      const updateKeyUI = (user) => {
+        keyValue.textContent = user.subscription_key || "";
+        expiryEl.textContent = formatExpiry(user.key_expiry);
+        deviceCount.textContent = `Устройств: ${user.device_count ?? 0}`;
+      };
+
+      const fetchConfig = async () => {
+        const response = await fetch("/api/config");
+        const data = await response.json();
+        downloadLink = data.downloadLink;
+      };
+
+      const initUser = async () => {
+        const tg = window.Telegram?.WebApp;
+        tg?.ready?.();
+        tg?.expand?.();
+        const initData = tg?.initData || "";
+        const user = tg?.initDataUnsafe?.user;
+
+        if (!user) {
+          loader.textContent =
+            "Не удалось получить данные Telegram. Откройте мини-приложение через Telegram.";
+          return;
+        }
+
+        telegramId = user.id;
+
+        const response = await fetch("/api/init", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ initData, user }),
+        });
+
+        const data = await response.json();
+        if (data.error) {
+          loader.textContent = data.error;
+          return;
+        }
+
+        const storedUser = data.user;
+        const active = hasActiveKey(storedUser?.subscription_key, storedUser?.key_expiry);
+        if (active) {
+          updateKeyUI(storedUser);
+        }
+        showSection(active);
+      };
+
+      document.getElementById("price-grid").addEventListener("click", async (event) => {
+        const tile = event.target.closest(".tile");
+        if (!tile || !telegramId) return;
+
+        const months = Number(tile.dataset.months);
+        const response = await fetch("/api/pay", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ telegram_id: telegramId, months }),
+        });
+
+        const data = await response.json();
+        if (data.error) {
+          alert(data.error);
+          return;
+        }
+
+        updateKeyUI({
+          subscription_key: data.key,
+          key_expiry: data.key_expiry,
+          device_count: 0,
+        });
+        showSection(true);
+      });
+
+      document.getElementById("copy-key").addEventListener("click", async () => {
+        if (!keyValue.textContent) return;
+        await navigator.clipboard.writeText(keyValue.textContent);
+      });
+
+      document.getElementById("regenerate").addEventListener("click", async () => {
+        const response = await fetch("/api/regenerate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ telegram_id: telegramId }),
+        });
+
+        const data = await response.json();
+        if (data.error) {
+          alert(data.error);
+          return;
+        }
+
+        updateKeyUI({
+          subscription_key: data.key,
+          key_expiry: data.key_expiry,
+          device_count: 0,
+        });
+      });
+
+      promoToggle.addEventListener("click", () => {
+        const isHidden = promoInput.hidden;
+        promoInput.hidden = !isHidden;
+        promoApply.hidden = !isHidden;
+        promoCancel.hidden = !isHidden;
+      });
+
+      promoCancel.addEventListener("click", () => {
+        promoInput.value = "";
+        promoInput.hidden = true;
+        promoApply.hidden = true;
+        promoCancel.hidden = true;
+      });
+
+      promoApply.addEventListener("click", async () => {
+        if (!promoInput.value) return;
+        const response = await fetch("/api/promo", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ telegram_id: telegramId, code: promoInput.value }),
+        });
+
+        const data = await response.json();
+        if (data.error) {
+          alert(data.error);
+          return;
+        }
+
+        updateKeyUI({
+          subscription_key: data.key,
+          key_expiry: data.key_expiry,
+          device_count: 0,
+        });
+        showSection(true);
+        promoCancel.click();
+      });
+
+      document.getElementById("activate-key").addEventListener("click", () => {
+        alert("Выберите тариф ниже и проведите оплату через Telegram Stars.");
+      });
+
+      downloadButton.addEventListener("click", () => {
+        if (!downloadLink) return;
+        window.open(downloadLink, "_blank");
+      });
+
+      document.getElementById("account").addEventListener("click", () => {
+        alert(expiryEl.textContent || "Нет активной подписки");
+      });
+
+      (async () => {
+        await fetchConfig();
+        await initUser();
+      })();
+    </script>
+  </body>
+</html>
