@@ -3,9 +3,9 @@ const path = require("path");
 const crypto = require("crypto");
 const { createClient } = require("@supabase/supabase-js");
 
-const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "PASTE_TELEGRAM_BOT_TOKEN";
-const SUPABASE_URL = process.env.SUPABASE_URL || "PASTE_SUPABASE_URL";
-const SUPABASE_KEY = process.env.SUPABASE_KEY || "PASTE_SUPABASE_SERVICE_ROLE_KEY";
+const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7551307559:AAFKc7EYf1R17RcsOFHKJIjIZdn5z-I5oA8";
+const SUPABASE_URL = process.env.SUPABASE_URL || "https://hikpmunrcmlqgjnzkmhd.supabase.co";
+const SUPABASE_KEY = process.env.SUPABASE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhpa3BtdW5yY21scWdqbnprbWhkIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc2ODE1MTg5NSwiZXhwIjoyMDgzNzI3ODk1fQ.duhORboSX6IDia80NdyCsNKa3_f7LsCqe0rkFG8XIDY";
 const DOWNLOAD_LINK = process.env.DOWNLOAD_LINK || "https://example.com/download";
 
 const PROMO_CODES = [
