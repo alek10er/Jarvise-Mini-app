@@ -1,0 +1,229 @@
+const express = require("express");
+const path = require("path");
+const crypto = require("crypto");
+const { createClient } = require("@supabase/supabase-js");
+
+const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "PASTE_TELEGRAM_BOT_TOKEN";
+const SUPABASE_URL = process.env.SUPABASE_URL || "PASTE_SUPABASE_URL";
+const SUPABASE_KEY = process.env.SUPABASE_KEY || "PASTE_SUPABASE_SERVICE_ROLE_KEY";
+const DOWNLOAD_LINK = process.env.DOWNLOAD_LINK || "https://example.com/download";
+
+const PROMO_CODES = [
+  { code: "VOICETECH", months: 1 },
+  { code: "WELCOME", months: 3 },
+];
+
+const PRICES = {
+  1: 100,
+  3: 250,
+  6: 450,
+  0: 999,
+};
+
+const app = express();
+const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+app.use(express.json());
+app.use(express.static(path.join(__dirname, "public")));
+
+const addMonths = (date, months) => {
+  const newDate = new Date(date);
+  newDate.setMonth(newDate.getMonth() + months);
+  return newDate;
+};
+
+const randomChunk = () =>
+  Array.from({ length: 4 }, () =>
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".charAt(
+      crypto.randomInt(0, 36)
+    )
+  ).join("");
+
+const generateKey = (months) => {
+  const chunk = `${randomChunk()}-${randomChunk()}-${randomChunk()}`;
+  return `VOICETECH${months}:${chunk}`;
+};
+
+const upsertUser = async ({ telegram_id, first_name, last_name }) => {
+  const { error } = await supabase
+    .from("users")
+    .upsert(
+      {
+        telegram_id,
+        first_name,
+        last_name: last_name || "-",
+      },
+      { onConflict: "telegram_id" }
+    );
+
+  if (error) {
+    throw new Error(error.message);
+  }
+};
+
+const getUser = async (telegram_id) => {
+  const { data, error } = await supabase
+    .from("users")
+    .select("telegram_id, first_name, last_name, subscription_key, key_expiry, device_count")
+    .eq("telegram_id", telegram_id)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return data;
+};
+
+const saveKey = async ({ telegram_id, subscription_key, key_expiry }) => {
+  const { error } = await supabase
+    .from("users")
+    .update({ subscription_key, key_expiry })
+    .eq("telegram_id", telegram_id);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+};
+
+app.get("/api/config", (req, res) => {
+  res.json({ downloadLink: DOWNLOAD_LINK });
+});
+
+app.post("/api/init", async (req, res) => {
+  try {
+    const { initData, user } = req.body;
+
+    if (!initData || !user?.id) {
+      return res.status(400).json({ error: "Нет данных пользователя" });
+    }
+
+    await upsertUser({
+      telegram_id: user.id,
+      first_name: user.first_name || "",
+      last_name: user.last_name || "-",
+    });
+
+    const storedUser = await getUser(user.id);
+
+    return res.json({ user: storedUser });
+  } catch (error) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+app.get("/api/user", async (req, res) => {
+  try {
+    const telegram_id = Number(req.query.telegram_id);
+    if (!telegram_id) {
+      return res.status(400).json({ error: "Не указан telegram_id" });
+    }
+
+    const user = await getUser(telegram_id);
+    return res.json({ user });
+  } catch (error) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+app.post("/api/pay", async (req, res) => {
+  try {
+    const { telegram_id, months } = req.body;
+    const normalizedMonths = Number(months);
+    const price = PRICES[normalizedMonths];
+
+    if (!telegram_id || price === undefined) {
+      return res.status(400).json({ error: "Неверные параметры оплаты" });
+    }
+
+    const key = generateKey(normalizedMonths);
+    const expiry = normalizedMonths === 0 ? null : addMonths(new Date(), normalizedMonths);
+
+    await saveKey({
+      telegram_id,
+      subscription_key: key,
+      key_expiry: expiry,
+    });
+
+    return res.json({
+      success: true,
+      key,
+      key_expiry: expiry,
+      price,
+      message: "Оплата успешно обработана",
+    });
+  } catch (error) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+app.post("/api/regenerate", async (req, res) => {
+  try {
+    const { telegram_id } = req.body;
+    if (!telegram_id) {
+      return res.status(400).json({ error: "Не указан telegram_id" });
+    }
+
+    const user = await getUser(telegram_id);
+    if (!user?.subscription_key) {
+      return res.status(400).json({ error: "Нет активного ключа" });
+    }
+
+    let months = 0;
+    if (user.key_expiry) {
+      const diffMs = new Date(user.key_expiry).getTime() - Date.now();
+      months = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24 * 30)));
+    }
+
+    const key = generateKey(months);
+
+    await saveKey({
+      telegram_id,
+      subscription_key: key,
+      key_expiry: user.key_expiry,
+    });
+
+    return res.json({ key, key_expiry: user.key_expiry });
+  } catch (error) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+app.post("/api/promo", async (req, res) => {
+  try {
+    const { telegram_id, code } = req.body;
+    if (!telegram_id || !code) {
+      return res.status(400).json({ error: "Не указан промокод" });
+    }
+
+    const promo = PROMO_CODES.find(
+      (item) => item.code.toLowerCase() === String(code).toLowerCase()
+    );
+
+    if (!promo) {
+      return res.status(404).json({ error: "Промокод не найден" });
+    }
+
+    const key = generateKey(promo.months);
+    const expiry = promo.months === 0 ? null : addMonths(new Date(), promo.months);
+
+    await saveKey({
+      telegram_id,
+      subscription_key: key,
+      key_expiry: expiry,
+    });
+
+    return res.json({ key, key_expiry: expiry, months: promo.months });
+  } catch (error) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+app.get("/health", (req, res) => {
+  res.json({ status: "ok", bot: TELEGRAM_BOT_TOKEN ? "configured" : "missing" });
+});
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => {
+  console.log(`VOICETECH сервер запущен на порту ${PORT}`);
+});
