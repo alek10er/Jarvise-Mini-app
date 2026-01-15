@@ -15,12 +15,13 @@ const PROMO_CODES = [
   { code: "WELCOME", months: 3 },
 ];
 
-// Цены в Telegram Stars (1 звезда = 1 единица в API)
+// Цены в Telegram Stars (1 звезда = 100 единиц в API)
+// Умножаем на 100, потому что API Telegram работает в центах/копейках
 const PRICES = {
-  1: 100,    // 100 звезд за 1 месяц
-  3: 250,    // 250 звезд за 3 месяца
-  6: 450,    // 450 звезд за 6 месяцев
-  0: 999,    // 999 звезд за пожизненный доступ
+  1: 100,    // 1 звезда = 100 единиц
+  3: 250,    // 2.5 звезды = 250 единиц
+  6: 450,    // 4.5 звезды = 450 единиц
+  0: 999,    // 9.99 звезд = 999 единиц
 };
 
 const app = express();
@@ -60,6 +61,12 @@ const createInvoiceLink = async ({ telegram_id, months, price }) => {
   const payload = `voicetech:${telegram_id}:${months}:${Date.now()}`;
 
   try {
+    // Для Telegram Stars цена должна быть умножена на 100
+    // 1 звезда = 100 единиц в API
+    const priceInStars = price; // price уже содержит правильное значение из PRICES
+    
+    console.log(`Creating invoice: ${months} months, price in API units: ${priceInStars}, real stars: ${priceInStars/100}`);
+    
     const response = await fetch(
       `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/createInvoiceLink`,
       {
@@ -71,7 +78,7 @@ const createInvoiceLink = async ({ telegram_id, months, price }) => {
           payload,
           provider_token: TELEGRAM_PROVIDER_TOKEN,
           currency: "XTR", // XTR - код валюты для Telegram Stars
-          prices: [{ label: description, amount: price * 100 }], // Умножаем на 100 (центы)
+          prices: [{ label: description, amount: priceInStars }],
         }),
       }
     );
@@ -83,7 +90,12 @@ const createInvoiceLink = async ({ telegram_id, months, price }) => {
       throw new Error(data.description || "Не удалось создать счет");
     }
 
-    return { invoiceLink: data.result, payload };
+    return { 
+      invoiceLink: data.result, 
+      payload,
+      priceInStars: priceInStars,
+      priceInRealStars: priceInStars / 100
+    };
   } catch (error) {
     console.error("Ошибка в createInvoiceLink:", error);
     throw error;
@@ -98,7 +110,6 @@ const upsertUser = async ({ telegram_id, first_name, last_name }) => {
         telegram_id,
         first_name,
         last_name: last_name || "-",
-        created_at: new Date().toISOString(),
       },
       { onConflict: "telegram_id" }
     );
@@ -112,7 +123,7 @@ const upsertUser = async ({ telegram_id, first_name, last_name }) => {
 const getUser = async (telegram_id) => {
   const { data, error } = await supabase
     .from("users")
-    .select("telegram_id, first_name, last_name, subscription_key, key_expiry, device_count, created_at")
+    .select("telegram_id, first_name, last_name, subscription_key, key_expiry, device_count")
     .eq("telegram_id", telegram_id)
     .maybeSingle();
 
@@ -129,8 +140,7 @@ const saveKey = async ({ telegram_id, subscription_key, key_expiry }) => {
     .from("users")
     .update({ 
       subscription_key, 
-      key_expiry,
-      updated_at: new Date().toISOString()
+      key_expiry 
     })
     .eq("telegram_id", telegram_id);
 
@@ -191,6 +201,9 @@ app.post("/webhook/telegram", async (req, res) => {
       const telegram_id = payloadParts[1];
       const months = parseInt(payloadParts[2]);
       
+      // Логируем полученную сумму
+      console.log(`Payment received: ${total_amount/100} stars for ${months} months`);
+      
       // Генерируем ключ
       const key = generateKey(months);
       const expiry = months === 0 ? null : addMonths(new Date(), months);
@@ -241,7 +254,8 @@ app.get("/api/config", (req, res) => {
   res.json({ 
     downloadLink: DOWNLOAD_LINK,
     botTokenConfigured: !!TELEGRAM_BOT_TOKEN,
-    providerTokenConfigured: !!TELEGRAM_PROVIDER_TOKEN
+    providerTokenConfigured: !!TELEGRAM_PROVIDER_TOKEN,
+    prices: PRICES
   });
 });
 
@@ -308,13 +322,31 @@ app.post("/api/invoice", async (req, res) => {
     return res.json({ 
       success: true, 
       ...invoiceData,
-      price: price,
+      priceInStars: price,
+      displayPrice: price / 100, // Показываем реальное количество звезд
       currency: "Telegram Stars"
     });
   } catch (error) {
     console.error("Ошибка в /api/invoice:", error);
     return res.status(500).json({ error: error.message });
   }
+});
+
+// API для получения цен в понятном формате
+app.get("/api/prices", (req, res) => {
+  const displayPrices = {};
+  for (const [months, price] of Object.entries(PRICES)) {
+    displayPrices[months] = {
+      apiPrice: price,
+      displayPrice: price / 100, // Реальное количество звезд
+      description: months === "0" ? "Пожизненный доступ" : `${months} мес.`
+    };
+  }
+  
+  res.json({ 
+    prices: displayPrices,
+    note: "displayPrice - реальное количество Telegram Stars"
+  });
 });
 
 app.post("/api/promo", async (req, res) => {
@@ -441,4 +473,9 @@ app.listen(PORT, () => {
   console.log(`Provider Token: ${TELEGRAM_PROVIDER_TOKEN ? "✓" : "✗"}`);
   console.log(`Supabase: ${SUPABASE_URL ? "✓" : "✗"}`);
   console.log(`Webhook URL должен быть установлен на: https://ваш-домен/webhook/telegram`);
+  console.log("\nЦены в Telegram Stars:");
+  console.log(`1 месяц: ${PRICES[1]/100} звезд (${PRICES[1]} единиц в API)`);
+  console.log(`3 месяца: ${PRICES[3]/100} звезд (${PRICES[3]} единиц в API)`);
+  console.log(`6 месяцев: ${PRICES[6]/100} звезд (${PRICES[6]} единиц в API)`);
+  console.log(`Пожизненно: ${PRICES[0]/100} звезд (${PRICES[0]} единиц в API)`);
 });
