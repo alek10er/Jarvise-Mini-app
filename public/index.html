@@ -318,8 +318,10 @@
       <footer class="footer">
         <div class="promo">
           <button id="promo-toggle" class="button secondary">Промокод</button>
-          <input id="promo-input" type="text" placeholder="VOICETECH" hidden />
-          <button id="promo-apply" class="button" hidden>Активировать промокод</button>
+          <div id="promo-input-group" style="display: none; gap: 10px; align-items: center; flex: 1;">
+            <input id="promo-input" type="text" placeholder="VOICETECH" style="flex: 1;" />
+            <button id="promo-apply" class="button">Активировать</button>
+          </div>
         </div>
         <a class="link" href="/FAQ.html">Инструкция</a>
       </footer>
@@ -334,6 +336,7 @@
       const expiryEl = document.getElementById("expiry");
       const deviceCount = document.getElementById("device-count");
       const promoToggle = document.getElementById("promo-toggle");
+      const promoInputGroup = document.getElementById("promo-input-group");
       const promoInput = document.getElementById("promo-input");
       const promoApply = document.getElementById("promo-apply");
       const downloadButton = document.getElementById("download");
@@ -556,17 +559,21 @@
           return;
         }
         
-        const isHidden = promoInput.hidden;
-        promoInput.hidden = !isHidden;
-        promoApply.hidden = !isHidden;
+        const isHidden = promoInputGroup.style.display === "none";
         
-        if (!isHidden) {
+        if (isHidden) {
+          // Показываем поле ввода и кнопку активации
+          promoInputGroup.style.display = "flex";
+          promoToggle.style.display = "none"; // Скрываем кнопку "Промокод"
           promoInput.focus();
         }
       });
 
       promoApply.addEventListener("click", async () => {
-        if (!promoInput.value) return;
+        if (!promoInput.value) {
+          alert("Введите промокод");
+          return;
+        }
         
         if (!isUserIdentified) {
           alert("Сначала войдите в систему");
@@ -592,9 +599,12 @@
         });
         currentHasKey = true;
         showSection(true);
+        
+        // Скрываем поле ввода и кнопку, показываем кнопку "Промокод" снова
+        promoInputGroup.style.display = "none";
+        promoToggle.style.display = "inline-flex";
         promoInput.value = "";
-        promoInput.hidden = true;
-        promoApply.hidden = true;
+        
         alert("Промокод успешно активирован!");
       });
 
