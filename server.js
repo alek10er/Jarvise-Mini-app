@@ -4,6 +4,8 @@ const crypto = require("crypto");
 const { createClient } = require("@supabase/supabase-js");
 
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7551307559:AAFKc7EYf1R17RcsOFHKJIjIZdn5z-I5oA8";
+const TELEGRAM_PROVIDER_TOKEN = process.env.TELEGRAM_PROVIDER_TOKEN || "";
+const TELEGRAM_PAYMENT_CURRENCY = process.env.TELEGRAM_PAYMENT_CURRENCY || "XTR";
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://hikpmunrcmlqgjnzkmhd.supabase.co";
 const SUPABASE_KEY = process.env.SUPABASE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhpa3BtdW5yY21scWdqbnprbWhkIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc2ODE1MTg5NSwiZXhwIjoyMDgzNzI3ODk1fQ.duhORboSX6IDia80NdyCsNKa3_f7LsCqe0rkFG8XIDY";
 const DOWNLOAD_LINK = process.env.DOWNLOAD_LINK || "https://example.com/download";
@@ -42,6 +44,43 @@ const randomChunk = () =>
 const generateKey = (months) => {
   const chunk = `${randomChunk()}-${randomChunk()}-${randomChunk()}`;
   return `VOICETECH${months}:${chunk}`;
+};
+
+const createInvoiceLink = async ({ telegram_id, months, price }) => {
+  if (!TELEGRAM_BOT_TOKEN) {
+    throw new Error("Не задан токен Telegram бота");
+  }
+
+  if (!TELEGRAM_PROVIDER_TOKEN && TELEGRAM_PAYMENT_CURRENCY !== "XTR") {
+    throw new Error("Не задан токен провайдера оплаты");
+  }
+
+  const description =
+    months === 0 ? "Пожизненный доступ" : `Подписка на ${months} мес.`;
+  const payload = `voicetech:${telegram_id}:${months}:${Date.now()}`;
+
+  const response = await fetch(
+    `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/createInvoiceLink`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: "Подписка VOICETECH",
+        description,
+        payload,
+        provider_token: TELEGRAM_PROVIDER_TOKEN,
+        currency: TELEGRAM_PAYMENT_CURRENCY,
+        prices: [{ label: description, amount: price }],
+      }),
+    }
+  );
+
+  const data = await response.json();
+  if (!data.ok) {
+    throw new Error(data.description || "Не удалось создать счет");
+  }
+
+  return { invoiceLink: data.result, payload };
 };
 
 const upsertUser = async ({ telegram_id, first_name, last_name }) => {
@@ -121,6 +160,28 @@ app.get("/api/user", async (req, res) => {
 
     const user = await getUser(telegram_id);
     return res.json({ user });
+  } catch (error) {
+    return res.status(500).json({ error: error.message });
+  }
+});
+
+app.post("/api/invoice", async (req, res) => {
+  try {
+    const { telegram_id, months } = req.body;
+    const normalizedMonths = Number(months);
+    const price = PRICES[normalizedMonths];
+
+    if (!telegram_id || price === undefined) {
+      return res.status(400).json({ error: "Неверные параметры оплаты" });
+    }
+
+    const invoiceData = await createInvoiceLink({
+      telegram_id,
+      months: normalizedMonths,
+      price,
+    });
+
+    return res.json({ success: true, ...invoiceData });
   } catch (error) {
     return res.status(500).json({ error: error.message });
   }

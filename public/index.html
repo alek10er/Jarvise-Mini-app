@@ -20,6 +20,7 @@
       * {
         box-sizing: border-box;
         font-family: "Inter", "Segoe UI", sans-serif;
+        -webkit-tap-highlight-color: transparent;
       }
 
       body {
@@ -79,6 +80,16 @@
         display: block;
       }
 
+      .welcome {
+        padding: 20px;
+        border-radius: 18px;
+        background: var(--glass-strong);
+        border: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
       .button {
         display: inline-flex;
         align-items: center;
@@ -91,6 +102,7 @@
         font-weight: 600;
         cursor: pointer;
         transition: transform 0.2s ease, box-shadow 0.2s ease;
+        touch-action: manipulation;
       }
 
       .button:hover {
@@ -118,6 +130,8 @@
         backdrop-filter: blur(18px);
         cursor: pointer;
         transition: transform 0.2s ease, border 0.2s ease;
+        touch-action: manipulation;
+        user-select: none;
       }
 
       .tile:hover {
@@ -237,6 +251,14 @@
 
       <div id="loader" class="loader">Подключаемся к VOICETECH...</div>
 
+      <section id="state-welcome" class="section">
+        <div class="welcome">
+          <div class="muted">Подключение успешно</div>
+          <div id="welcome-message" class="key"></div>
+          <button id="open-menu" class="button">Открыть меню</button>
+        </div>
+      </section>
+
       <section id="state-no-key" class="section">
         <div class="stack">
           <button id="activate-key" class="button">Активировать ключ</button>
@@ -245,19 +267,19 @@
         </div>
 
         <div class="grid" id="price-grid">
-          <div class="tile" data-months="1">
+          <div class="tile" data-months="1" role="button" tabindex="0">
             <span>1 месяц</span>
             <strong>100 ⭐</strong>
           </div>
-          <div class="tile" data-months="3">
+          <div class="tile" data-months="3" role="button" tabindex="0">
             <span>3 месяца</span>
             <strong>250 ⭐</strong>
           </div>
-          <div class="tile" data-months="6">
+          <div class="tile" data-months="6" role="button" tabindex="0">
             <span>6 месяцев</span>
             <strong>450 ⭐</strong>
           </div>
-          <div class="tile" data-months="0">
+          <div class="tile" data-months="0" role="button" tabindex="0">
             <span>Навсегда</span>
             <strong>999 ⭐</strong>
           </div>
@@ -295,6 +317,7 @@
     <script>
       const stateNoKey = document.getElementById("state-no-key");
       const stateHasKey = document.getElementById("state-has-key");
+      const stateWelcome = document.getElementById("state-welcome");
       const loader = document.getElementById("loader");
       const keyValue = document.getElementById("key-value");
       const expiryEl = document.getElementById("expiry");
@@ -304,14 +327,25 @@
       const promoApply = document.getElementById("promo-apply");
       const promoCancel = document.getElementById("promo-cancel");
       const downloadButton = document.getElementById("download");
+      const welcomeMessage = document.getElementById("welcome-message");
+      const openMenuButton = document.getElementById("open-menu");
 
       let telegramId = null;
       let downloadLink = "";
+      let currentHasKey = false;
 
       const showSection = (hasKey) => {
         loader.style.display = "none";
+        stateWelcome.classList.remove("active");
         stateNoKey.classList.toggle("active", !hasKey);
         stateHasKey.classList.toggle("active", hasKey);
+      };
+
+      const showWelcome = () => {
+        loader.style.display = "none";
+        stateWelcome.classList.add("active");
+        stateNoKey.classList.remove("active");
+        stateHasKey.classList.remove("active");
       };
 
       const formatExpiry = (expiry) => {
@@ -368,19 +402,47 @@
         }
 
         const storedUser = data.user;
-        const active = hasActiveKey(storedUser?.subscription_key, storedUser?.key_expiry);
-        if (active) {
+        currentHasKey = hasActiveKey(
+          storedUser?.subscription_key,
+          storedUser?.key_expiry
+        );
+        if (currentHasKey) {
           updateKeyUI(storedUser);
         }
-        showSection(active);
+        const displayName = storedUser?.telegram_id
+          ? user.username
+            ? `@${user.username}`
+            : user.first_name || "друг"
+          : "друг";
+        welcomeMessage.textContent = `Добро пожаловать, ${displayName}`;
+        showWelcome();
       };
 
-      document.getElementById("price-grid").addEventListener("click", async (event) => {
-        const tile = event.target.closest(".tile");
-        if (!tile || !telegramId) return;
-
-        const months = Number(tile.dataset.months);
+      const activateSubscription = async (months) => {
         const response = await fetch("/api/pay", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ telegram_id: telegramId, months }),
+        });
+
+        const data = await response.json();
+        if (data.error) {
+          alert(data.error);
+          return null;
+        }
+
+        updateKeyUI({
+          subscription_key: data.key,
+          key_expiry: data.key_expiry,
+          device_count: 0,
+        });
+        currentHasKey = true;
+        showSection(true);
+        return data;
+      };
+
+      const startPayment = async (months) => {
+        const response = await fetch("/api/invoice", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ telegram_id: telegramId, months }),
@@ -392,12 +454,26 @@
           return;
         }
 
-        updateKeyUI({
-          subscription_key: data.key,
-          key_expiry: data.key_expiry,
-          device_count: 0,
-        });
-        showSection(true);
+        const tg = window.Telegram?.WebApp;
+        if (tg?.openInvoice) {
+          tg.openInvoice(data.invoiceLink, async (status) => {
+            if (status === "paid") {
+              await activateSubscription(months);
+            } else if (status === "failed") {
+              alert("Оплата не прошла. Попробуйте еще раз.");
+            }
+          });
+        } else {
+          window.open(data.invoiceLink, "_blank");
+        }
+      };
+
+      document.getElementById("price-grid").addEventListener("click", async (event) => {
+        const tile = event.target.closest(".tile");
+        if (!tile || !telegramId) return;
+
+        const months = Number(tile.dataset.months);
+        await startPayment(months);
       });
 
       document.getElementById("copy-key").addEventListener("click", async () => {
@@ -473,6 +549,10 @@
 
       document.getElementById("account").addEventListener("click", () => {
         alert(expiryEl.textContent || "Нет активной подписки");
+      });
+
+      openMenuButton.addEventListener("click", () => {
+        showSection(currentHasKey);
       });
 
       (async () => {
