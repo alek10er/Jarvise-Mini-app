@@ -139,6 +139,11 @@
         border-color: rgba(255, 255, 255, 0.4);
       }
 
+      .tile.selected {
+        border-color: rgba(255, 255, 255, 0.8);
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.8);
+      }
+
       .tile span {
         display: block;
         font-size: 14px;
@@ -217,6 +222,11 @@
         font-size: 14px;
       }
 
+      .back-button {
+        margin-bottom: 16px;
+        width: 100%;
+      }
+
       @media (max-width: 600px) {
         .app {
           padding: 24px;
@@ -260,8 +270,9 @@
       </section>
 
       <section id="state-no-key" class="section">
+        <button id="back-to-welcome" class="button secondary back-button">← Назад</button>
         <div class="stack">
-          <button id="activate-key" class="button">Активировать ключ</button>
+          <button id="activate-key" class="button" style="display: none;">Активировать ключ</button>
           <div class="muted">Активировать ключ на...</div>
           <div class="muted">Donation to educational project</div>
         </div>
@@ -287,6 +298,7 @@
       </section>
 
       <section id="state-has-key" class="section">
+        <button id="back-to-welcome-from-key" class="button secondary back-button">← Назад</button>
         <div class="key-box">
           <div class="key-row">
             <div>
@@ -330,6 +342,8 @@
       const welcomeMessage = document.getElementById("welcome-message");
       const openMenuButton = document.getElementById("open-menu");
       const activateKeyButton = document.getElementById("activate-key");
+      const backToWelcomeButton = document.getElementById("back-to-welcome");
+      const backToWelcomeFromKeyButton = document.getElementById("back-to-welcome-from-key");
 
       let telegramId = null;
       let downloadLink = "";
@@ -343,12 +357,8 @@
         stateNoKey.classList.toggle("active", !hasKey);
         stateHasKey.classList.toggle("active", hasKey);
         
-        // Прячем кнопку активации, если уже есть ключ
-        if (hasKey) {
-          activateKeyButton.style.display = "none";
-        } else {
-          activateKeyButton.style.display = "inline-flex";
-        }
+        // Прячем кнопку активации по умолчанию
+        activateKeyButton.style.display = "none";
       };
 
       const showWelcome = () => {
@@ -422,8 +432,6 @@
         );
         if (currentHasKey) {
           updateKeyUI(storedUser);
-          // Прячем кнопку активации если уже есть ключ
-          activateKeyButton.style.display = "none";
         }
         const displayName = storedUser?.telegram_id
           ? user.username
@@ -501,14 +509,16 @@
         
         // Убираем выделение со всех плиток
         document.querySelectorAll(".tile").forEach(t => {
-          t.style.borderColor = "rgba(255, 255, 255, 0.2)";
+          t.classList.remove("selected");
         });
         
         // Выделяем выбранную плитку
-        tile.style.borderColor = "rgba(255, 255, 255, 0.6)";
+        tile.classList.add("selected");
         
-        // Показываем сообщение о выборе
-        alert(`Выбран тариф: ${selectedMonths === 0 ? "Навсегда" : selectedMonths + " месяца"}\n\nНажмите "Активировать ключ" для оплаты`);
+        // Показываем кнопку "Активировать ключ" только если открыто меню промокодов
+        if (!promoInput.hidden) {
+          activateKeyButton.style.display = "inline-flex";
+        }
       });
 
       // Обработчик для кнопки "Активировать ключ"
@@ -561,6 +571,11 @@
         
         if (!isHidden) {
           promoInput.focus();
+          // Показываем кнопку "Активировать ключ" когда открыто меню промокодов
+          activateKeyButton.style.display = selectedMonths ? "inline-flex" : "none";
+        } else {
+          // Прячем кнопку "Активировать ключ" когда закрыто меню промокодов
+          activateKeyButton.style.display = "none";
         }
       });
 
@@ -569,6 +584,8 @@
         promoInput.hidden = true;
         promoApply.hidden = true;
         promoCancel.hidden = true;
+        // Прячем кнопку "Активировать ключ" при отмене
+        activateKeyButton.style.display = "none";
       });
 
       promoApply.addEventListener("click", async () => {
@@ -614,6 +631,14 @@
 
       openMenuButton.addEventListener("click", () => {
         showSection(currentHasKey);
+      });
+
+      backToWelcomeButton.addEventListener("click", () => {
+        showWelcome();
+      });
+
+      backToWelcomeFromKeyButton.addEventListener("click", () => {
+        showWelcome();
       });
 
       (async () => {
