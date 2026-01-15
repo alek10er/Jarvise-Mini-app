@@ -518,7 +518,8 @@
 
       // Обработчик для кнопки "Активировать ключ"
       activateKeyButton.addEventListener("click", async () => {
-        if (!selectedMonths) {
+        // Используем строгую проверку на null/undefined, а не на falsy
+        if (selectedMonths === null || selectedMonths === undefined) {
           alert("Сначала выберите тариф");
           return;
         }
