@@ -272,7 +272,7 @@
       <section id="state-no-key" class="section">
         <button id="back-to-welcome" class="button secondary back-button">← Назад</button>
         <div class="stack">
-          <button id="activate-key" class="button" style="display: none;">Активировать ключ</button>
+          <button id="activate-key" class="button">Активировать ключ</button>
           <div class="muted">Активировать ключ на...</div>
           <div class="muted">Donation to educational project</div>
         </div>
@@ -319,8 +319,7 @@
         <div class="promo">
           <button id="promo-toggle" class="button secondary">Промокод</button>
           <input id="promo-input" type="text" placeholder="VOICETECH" hidden />
-          <button id="promo-apply" class="button" hidden>Активировать</button>
-          <button id="promo-cancel" class="button secondary" hidden>Отмена</button>
+          <button id="promo-apply" class="button" hidden>Активировать промокод</button>
         </div>
         <a class="link" href="/FAQ.html">Инструкция</a>
       </footer>
@@ -337,7 +336,6 @@
       const promoToggle = document.getElementById("promo-toggle");
       const promoInput = document.getElementById("promo-input");
       const promoApply = document.getElementById("promo-apply");
-      const promoCancel = document.getElementById("promo-cancel");
       const downloadButton = document.getElementById("download");
       const welcomeMessage = document.getElementById("welcome-message");
       const openMenuButton = document.getElementById("open-menu");
@@ -356,9 +354,6 @@
         stateWelcome.classList.remove("active");
         stateNoKey.classList.toggle("active", !hasKey);
         stateHasKey.classList.toggle("active", hasKey);
-        
-        // Прячем кнопку активации по умолчанию
-        activateKeyButton.style.display = "none";
       };
 
       const showWelcome = () => {
@@ -461,7 +456,6 @@
           device_count: 0,
         });
         currentHasKey = true;
-        activateKeyButton.style.display = "none";
         showSection(true);
         return data;
       };
@@ -515,10 +509,8 @@
         // Выделяем выбранную плитку
         tile.classList.add("selected");
         
-        // Показываем кнопку "Активировать ключ" только если открыто меню промокодов
-        if (!promoInput.hidden) {
-          activateKeyButton.style.display = "inline-flex";
-        }
+        // Показываем кнопку "Активировать ключ"
+        activateKeyButton.style.display = "inline-flex";
       });
 
       // Обработчик для кнопки "Активировать ключ"
@@ -567,25 +559,10 @@
         const isHidden = promoInput.hidden;
         promoInput.hidden = !isHidden;
         promoApply.hidden = !isHidden;
-        promoCancel.hidden = !isHidden;
         
         if (!isHidden) {
           promoInput.focus();
-          // Показываем кнопку "Активировать ключ" когда открыто меню промокодов
-          activateKeyButton.style.display = selectedMonths ? "inline-flex" : "none";
-        } else {
-          // Прячем кнопку "Активировать ключ" когда закрыто меню промокодов
-          activateKeyButton.style.display = "none";
         }
-      });
-
-      promoCancel.addEventListener("click", () => {
-        promoInput.value = "";
-        promoInput.hidden = true;
-        promoApply.hidden = true;
-        promoCancel.hidden = true;
-        // Прячем кнопку "Активировать ключ" при отмене
-        activateKeyButton.style.display = "none";
       });
 
       promoApply.addEventListener("click", async () => {
@@ -614,9 +591,10 @@
           device_count: 0,
         });
         currentHasKey = true;
-        activateKeyButton.style.display = "none";
         showSection(true);
-        promoCancel.click();
+        promoInput.value = "";
+        promoInput.hidden = true;
+        promoApply.hidden = true;
         alert("Промокод успешно активирован!");
       });
 
