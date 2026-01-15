@@ -3,9 +3,9 @@ const path = require("path");
 const crypto = require("crypto");
 const { createClient } = require("@supabase/supabase-js");
 
+// Конфигурация
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7551307559:AAFKc7EYf1R17RcsOFHKJIjIZdn5z-I5oA8";
 const TELEGRAM_PROVIDER_TOKEN = process.env.TELEGRAM_PROVIDER_TOKEN || "1744374395:TEST:a9851e4717ee25061a91";
-const TELEGRAM_PAYMENT_CURRENCY = process.env.TELEGRAM_PAYMENT_CURRENCY || "Telegram stars";
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://hikpmunrcmlqgjnzkmhd.supabase.co";
 const SUPABASE_KEY = process.env.SUPABASE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhpa3BtdW5yY21scWdqbnprbWhkIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc2ODE1MTg5NSwiZXhwIjoyMDgzNzI3ODk1fQ.duhORboSX6IDia80NdyCsNKa3_f7LsCqe0rkFG8XIDY";
 const DOWNLOAD_LINK = process.env.DOWNLOAD_LINK || "https://example.com/download";
@@ -15,11 +15,12 @@ const PROMO_CODES = [
   { code: "WELCOME", months: 3 },
 ];
 
+// Цены в Telegram Stars (1 звезда = 1 единица в API)
 const PRICES = {
-  1: 100,
-  3: 250,
-  6: 450,
-  0: 999,
+  1: 100,    // 100 звезд за 1 месяц
+  3: 250,    // 250 звезд за 3 месяца
+  6: 450,    // 450 звезд за 6 месяцев
+  0: 999,    // 999 звезд за пожизненный доступ
 };
 
 const app = express();
@@ -51,36 +52,42 @@ const createInvoiceLink = async ({ telegram_id, months, price }) => {
     throw new Error("Не задан токен Telegram бота");
   }
 
-  if (!TELEGRAM_PROVIDER_TOKEN && TELEGRAM_PAYMENT_CURRENCY !== "XTR") {
-    throw new Error("Не задан токен провайдера оплаты");
+  if (!TELEGRAM_PROVIDER_TOKEN) {
+    throw new Error("Не задан токен платежного провайдера (PayMaster)");
   }
 
-  const description =
-    months === 0 ? "Пожизненный доступ" : `Подписка на ${months} мес.`;
+  const description = months === 0 ? "Пожизненный доступ" : `Подписка на ${months} мес.`;
   const payload = `voicetech:${telegram_id}:${months}:${Date.now()}`;
 
-  const response = await fetch(
-    `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/createInvoiceLink`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title: "Подписка VOICETECH",
-        description,
-        payload,
-        provider_token: TELEGRAM_PROVIDER_TOKEN,
-        currency: TELEGRAM_PAYMENT_CURRENCY,
-        prices: [{ label: description, amount: price }],
-      }),
+  try {
+    const response = await fetch(
+      `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/createInvoiceLink`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: "VOICETECH Premium",
+          description,
+          payload,
+          provider_token: TELEGRAM_PROVIDER_TOKEN,
+          currency: "XTR", // XTR - код валюты для Telegram Stars
+          prices: [{ label: description, amount: price * 100 }], // Умножаем на 100 (центы)
+        }),
+      }
+    );
+
+    const data = await response.json();
+    
+    if (!data.ok) {
+      console.error("Ошибка создания инвойса:", data);
+      throw new Error(data.description || "Не удалось создать счет");
     }
-  );
 
-  const data = await response.json();
-  if (!data.ok) {
-    throw new Error(data.description || "Не удалось создать счет");
+    return { invoiceLink: data.result, payload };
+  } catch (error) {
+    console.error("Ошибка в createInvoiceLink:", error);
+    throw error;
   }
-
-  return { invoiceLink: data.result, payload };
 };
 
 const upsertUser = async ({ telegram_id, first_name, last_name }) => {
@@ -91,11 +98,13 @@ const upsertUser = async ({ telegram_id, first_name, last_name }) => {
         telegram_id,
         first_name,
         last_name: last_name || "-",
+        created_at: new Date().toISOString(),
       },
       { onConflict: "telegram_id" }
     );
 
   if (error) {
+    console.error("Ошибка upsertUser:", error);
     throw new Error(error.message);
   }
 };
@@ -103,11 +112,12 @@ const upsertUser = async ({ telegram_id, first_name, last_name }) => {
 const getUser = async (telegram_id) => {
   const { data, error } = await supabase
     .from("users")
-    .select("telegram_id, first_name, last_name, subscription_key, key_expiry, device_count")
+    .select("telegram_id, first_name, last_name, subscription_key, key_expiry, device_count, created_at")
     .eq("telegram_id", telegram_id)
     .maybeSingle();
 
   if (error) {
+    console.error("Ошибка getUser:", error);
     throw new Error(error.message);
   }
 
@@ -117,16 +127,122 @@ const getUser = async (telegram_id) => {
 const saveKey = async ({ telegram_id, subscription_key, key_expiry }) => {
   const { error } = await supabase
     .from("users")
-    .update({ subscription_key, key_expiry })
+    .update({ 
+      subscription_key, 
+      key_expiry,
+      updated_at: new Date().toISOString()
+    })
     .eq("telegram_id", telegram_id);
 
   if (error) {
+    console.error("Ошибка saveKey:", error);
     throw new Error(error.message);
   }
 };
 
+// Верификация платежа от Telegram
+app.post("/webhook/telegram", async (req, res) => {
+  try {
+    const update = req.body;
+    
+    // Проверяем, что это обновление с pre_checkout_query
+    if (update.pre_checkout_query) {
+      const { id, from, invoice_payload, total_amount } = update.pre_checkout_query;
+      
+      // Извлекаем данные из payload
+      const payloadParts = invoice_payload.split(':');
+      if (payloadParts[0] !== 'voicetech') {
+        throw new Error("Invalid payload format");
+      }
+      
+      const telegram_id = payloadParts[1];
+      const months = parseInt(payloadParts[2]);
+      
+      // Проверяем пользователя
+      const user = await getUser(telegram_id);
+      if (!user) {
+        throw new Error("User not found");
+      }
+      
+      // Подтверждаем платеж
+      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/answerPreCheckoutQuery`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pre_checkout_query_id: id,
+          ok: true
+        })
+      });
+      
+      return res.json({ ok: true });
+    }
+    
+    // Проверяем, что это успешный платеж
+    if (update.message && update.message.successful_payment) {
+      const { successful_payment, from } = update.message;
+      const { invoice_payload, total_amount } = successful_payment;
+      
+      // Извлекаем данные из payload
+      const payloadParts = invoice_payload.split(':');
+      if (payloadParts[0] !== 'voicetech') {
+        throw new Error("Invalid payload format");
+      }
+      
+      const telegram_id = payloadParts[1];
+      const months = parseInt(payloadParts[2]);
+      
+      // Генерируем ключ
+      const key = generateKey(months);
+      const expiry = months === 0 ? null : addMonths(new Date(), months);
+      
+      // Сохраняем ключ
+      await saveKey({
+        telegram_id,
+        subscription_key: key,
+        key_expiry: expiry
+      });
+      
+      // Отправляем уведомление пользователю
+      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: from.id,
+          text: `✅ Оплата прошла успешно!\n\nВаш ключ: \`${key}\`\n\nДоступ активен: ${months === 0 ? 'пожизненно' : `до ${expiry.toLocaleDateString()}`}\n\nСкачать приложение: ${DOWNLOAD_LINK}`,
+          parse_mode: "Markdown"
+        })
+      });
+      
+      return res.json({ ok: true });
+    }
+    
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error("Ошибка в вебхуке:", error);
+    
+    // Отправляем ошибку в pre_checkout_query если нужно
+    if (req.body.pre_checkout_query) {
+      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/answerPreCheckoutQuery`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pre_checkout_query_id: req.body.pre_checkout_query.id,
+          ok: false,
+          error_message: "Произошла ошибка при обработке платежа"
+        })
+      });
+    }
+    
+    return res.status(500).json({ error: error.message });
+  }
+});
+
 app.get("/api/config", (req, res) => {
-  res.json({ downloadLink: DOWNLOAD_LINK });
+  res.json({ 
+    downloadLink: DOWNLOAD_LINK,
+    botTokenConfigured: !!TELEGRAM_BOT_TOKEN,
+    providerTokenConfigured: !!TELEGRAM_PROVIDER_TOKEN
+  });
 });
 
 app.post("/api/init", async (req, res) => {
@@ -147,6 +263,7 @@ app.post("/api/init", async (req, res) => {
 
     return res.json({ user: storedUser });
   } catch (error) {
+    console.error("Ошибка в /api/init:", error);
     return res.status(500).json({ error: error.message });
   }
 });
@@ -161,6 +278,7 @@ app.get("/api/user", async (req, res) => {
     const user = await getUser(telegram_id);
     return res.json({ user });
   } catch (error) {
+    console.error("Ошибка в /api/user:", error);
     return res.status(500).json({ error: error.message });
   }
 });
@@ -175,30 +293,47 @@ app.post("/api/invoice", async (req, res) => {
       return res.status(400).json({ error: "Неверные параметры оплаты" });
     }
 
+    // Проверяем существование пользователя
+    const user = await getUser(telegram_id);
+    if (!user) {
+      return res.status(404).json({ error: "Пользователь не найден" });
+    }
+
     const invoiceData = await createInvoiceLink({
       telegram_id,
       months: normalizedMonths,
       price,
     });
 
-    return res.json({ success: true, ...invoiceData });
+    return res.json({ 
+      success: true, 
+      ...invoiceData,
+      price: price,
+      currency: "Telegram Stars"
+    });
   } catch (error) {
+    console.error("Ошибка в /api/invoice:", error);
     return res.status(500).json({ error: error.message });
   }
 });
 
-app.post("/api/pay", async (req, res) => {
+app.post("/api/promo", async (req, res) => {
   try {
-    const { telegram_id, months } = req.body;
-    const normalizedMonths = Number(months);
-    const price = PRICES[normalizedMonths];
-
-    if (!telegram_id || price === undefined) {
-      return res.status(400).json({ error: "Неверные параметры оплаты" });
+    const { telegram_id, code } = req.body;
+    if (!telegram_id || !code) {
+      return res.status(400).json({ error: "Не указан промокод или telegram_id" });
     }
 
-    const key = generateKey(normalizedMonths);
-    const expiry = normalizedMonths === 0 ? null : addMonths(new Date(), normalizedMonths);
+    const promo = PROMO_CODES.find(
+      (item) => item.code.toLowerCase() === String(code).toLowerCase()
+    );
+
+    if (!promo) {
+      return res.status(404).json({ error: "Промокод не найден" });
+    }
+
+    const key = generateKey(promo.months);
+    const expiry = promo.months === 0 ? null : addMonths(new Date(), promo.months);
 
     await saveKey({
       telegram_id,
@@ -206,14 +341,14 @@ app.post("/api/pay", async (req, res) => {
       key_expiry: expiry,
     });
 
-    return res.json({
+    return res.json({ 
       success: true,
-      key,
-      key_expiry: expiry,
-      price,
-      message: "Оплата успешно обработана",
+      key, 
+      key_expiry: expiry, 
+      months: promo.months 
     });
   } catch (error) {
+    console.error("Ошибка в /api/promo:", error);
     return res.status(500).json({ error: error.message });
   }
 });
@@ -244,47 +379,66 @@ app.post("/api/regenerate", async (req, res) => {
       key_expiry: user.key_expiry,
     });
 
-    return res.json({ key, key_expiry: user.key_expiry });
+    return res.json({ 
+      success: true,
+      key, 
+      key_expiry: user.key_expiry 
+    });
   } catch (error) {
+    console.error("Ошибка в /api/regenerate:", error);
     return res.status(500).json({ error: error.message });
   }
 });
 
-app.post("/api/promo", async (req, res) => {
+// Проверка подписки
+app.get("/api/check-subscription", async (req, res) => {
   try {
-    const { telegram_id, code } = req.body;
-    if (!telegram_id || !code) {
-      return res.status(400).json({ error: "Не указан промокод" });
+    const telegram_id = Number(req.query.telegram_id);
+    if (!telegram_id) {
+      return res.status(400).json({ error: "Не указан telegram_id" });
     }
 
-    const promo = PROMO_CODES.find(
-      (item) => item.code.toLowerCase() === String(code).toLowerCase()
-    );
-
-    if (!promo) {
-      return res.status(404).json({ error: "Промокод не найден" });
+    const user = await getUser(telegram_id);
+    
+    if (!user) {
+      return res.json({ 
+        hasSubscription: false,
+        message: "Пользователь не найден" 
+      });
     }
 
-    const key = generateKey(promo.months);
-    const expiry = promo.months === 0 ? null : addMonths(new Date(), promo.months);
-
-    await saveKey({
-      telegram_id,
-      subscription_key: key,
-      key_expiry: expiry,
+    const hasValidKey = user.subscription_key && user.subscription_key.startsWith("VOICETECH");
+    const isExpired = user.key_expiry && new Date(user.key_expiry) < new Date();
+    
+    return res.json({
+      hasSubscription: hasValidKey && !isExpired,
+      subscription_key: user.subscription_key,
+      key_expiry: user.key_expiry,
+      isExpired: isExpired,
+      message: hasValidKey && !isExpired 
+        ? "Подписка активна" 
+        : "Нет активной подписки"
     });
-
-    return res.json({ key, key_expiry: expiry, months: promo.months });
   } catch (error) {
+    console.error("Ошибка в /api/check-subscription:", error);
     return res.status(500).json({ error: error.message });
   }
 });
 
 app.get("/health", (req, res) => {
-  res.json({ status: "ok", bot: TELEGRAM_BOT_TOKEN ? "configured" : "missing" });
+  res.json({ 
+    status: "ok", 
+    bot: TELEGRAM_BOT_TOKEN ? "configured" : "missing",
+    provider: TELEGRAM_PROVIDER_TOKEN ? "configured" : "missing",
+    supabase: SUPABASE_URL ? "connected" : "missing"
+  });
 });
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`VOICETECH сервер запущен на порту ${PORT}`);
+  console.log(`Bot Token: ${TELEGRAM_BOT_TOKEN ? "✓" : "✗"}`);
+  console.log(`Provider Token: ${TELEGRAM_PROVIDER_TOKEN ? "✓" : "✗"}`);
+  console.log(`Supabase: ${SUPABASE_URL ? "✓" : "✗"}`);
+  console.log(`Webhook URL должен быть установлен на: https://ваш-домен/webhook/telegram`);
 });
