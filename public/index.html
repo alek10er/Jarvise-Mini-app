@@ -15,7 +15,6 @@
         --text: #ffffff;
         --muted: rgba(255, 255, 255, 0.7);
         --accent: #ffffff;
-        --selected: rgba(255, 255, 255, 0.15);
       }
 
       * {
@@ -104,9 +103,6 @@
         cursor: pointer;
         transition: transform 0.2s ease, box-shadow 0.2s ease;
         touch-action: manipulation;
-        border: none;
-        font-size: 16px;
-        width: 100%;
       }
 
       .button:hover {
@@ -117,14 +113,6 @@
       .button.secondary {
         background: transparent;
         color: var(--text);
-        border: 1px solid var(--border);
-      }
-
-      .button:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-        transform: none !important;
-        box-shadow: none !important;
       }
 
       .grid {
@@ -141,21 +129,14 @@
         border: 1px solid var(--border);
         backdrop-filter: blur(18px);
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: transform 0.2s ease, border 0.2s ease;
         touch-action: manipulation;
         user-select: none;
-        text-align: center;
       }
 
       .tile:hover {
         transform: translateY(-2px);
         border-color: rgba(255, 255, 255, 0.4);
-      }
-
-      .tile.selected {
-        background: var(--selected);
-        border-color: var(--accent);
-        box-shadow: 0 0 0 1px var(--accent);
       }
 
       .tile span {
@@ -167,7 +148,6 @@
       .tile strong {
         font-size: 20px;
         margin-top: 4px;
-        display: block;
       }
 
       .key-box {
@@ -191,11 +171,6 @@
         font-size: 16px;
         font-weight: 600;
         word-break: break-all;
-        font-family: monospace;
-        background: rgba(0, 0, 0, 0.3);
-        padding: 8px 12px;
-        border-radius: 8px;
-        border: 1px solid var(--border);
       }
 
       .stack {
@@ -226,7 +201,6 @@
         background: rgba(255, 255, 255, 0.12);
         color: var(--text);
         flex: 1 1 180px;
-        min-width: 150px;
       }
 
       .link {
@@ -236,23 +210,11 @@
         border-radius: 999px;
         border: 1px solid var(--border);
         background: rgba(255, 255, 255, 0.08);
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
       }
 
       .muted {
         color: var(--muted);
         font-size: 14px;
-      }
-
-      .price-display {
-        margin-top: 10px;
-        padding: 12px;
-        background: var(--glass);
-        border-radius: 12px;
-        border: 1px solid var(--border);
-        text-align: center;
       }
 
       @media (max-width: 600px) {
@@ -269,21 +231,13 @@
           width: 100%;
         }
 
-        .promo input {
-          width: 100%;
-        }
-
         .key-row {
           flex-direction: column;
-          align-items: stretch;
+          align-items: flex-start;
         }
 
         .footer {
           flex-direction: column;
-        }
-
-        .grid {
-          grid-template-columns: repeat(2, 1fr);
         }
       }
     </style>
@@ -335,25 +289,25 @@
       <section id="state-has-key" class="section">
         <div class="key-box">
           <div class="key-row">
-            <div style="flex: 1;">
+            <div>
               <div class="muted">Ключ</div>
               <div id="key-value" class="key"></div>
             </div>
-            <button id="copy-key" class="button secondary" style="width: auto;">Скопировать</button>
+            <button id="copy-key" class="button secondary">Скопировать</button>
           </div>
           <button id="regenerate" class="button">Регенерировать ключ</button>
           <div class="muted" id="device-count">Устройств: 0</div>
           <button id="download" class="button">Скачать программу</button>
-          <button id="account" class="button secondary">Информация об аккаунте</button>
+          <button id="account" class="button secondary">Аккаунт</button>
           <div id="expiry" class="muted"></div>
         </div>
       </section>
 
       <footer class="footer">
         <div class="promo">
-          <button id="promo-toggle" class="button secondary" disabled>Промокод</button>
+          <button id="promo-toggle" class="button secondary">Промокод</button>
           <input id="promo-input" type="text" placeholder="VOICETECH" hidden />
-          <button id="promo-apply" class="button" hidden disabled>Активировать</button>
+          <button id="promo-apply" class="button" hidden>Активировать</button>
           <button id="promo-cancel" class="button secondary" hidden>Отмена</button>
         </div>
         <a class="link" href="/FAQ.html">Инструкция</a>
@@ -361,7 +315,6 @@
     </main>
 
     <script>
-      // DOM элементы
       const stateNoKey = document.getElementById("state-no-key");
       const stateHasKey = document.getElementById("state-has-key");
       const stateWelcome = document.getElementById("state-welcome");
@@ -377,24 +330,25 @@
       const welcomeMessage = document.getElementById("welcome-message");
       const openMenuButton = document.getElementById("open-menu");
       const activateKeyButton = document.getElementById("activate-key");
-      const priceGrid = document.getElementById("price-grid");
-      const regenerateButton = document.getElementById("regenerate");
-      const copyKeyButton = document.getElementById("copy-key");
-      const accountButton = document.getElementById("account");
 
-      // Глобальные переменные
       let telegramId = null;
       let downloadLink = "";
       let currentHasKey = false;
       let selectedMonths = null;
       let isUserIdentified = false;
 
-      // Функции для управления UI
       const showSection = (hasKey) => {
         loader.style.display = "none";
         stateWelcome.classList.remove("active");
         stateNoKey.classList.toggle("active", !hasKey);
         stateHasKey.classList.toggle("active", hasKey);
+        
+        // Прячем кнопку активации, если уже есть ключ
+        if (hasKey) {
+          activateKeyButton.style.display = "none";
+        } else {
+          activateKeyButton.style.display = "inline-flex";
+        }
       };
 
       const showWelcome = () => {
@@ -424,113 +378,84 @@
         deviceCount.textContent = `Устройств: ${user.device_count ?? 0}`;
       };
 
-      const enablePromoSection = () => {
-        promoToggle.disabled = false;
-        promoApply.disabled = false;
-      };
-
-      const disablePromoSection = () => {
-        promoToggle.disabled = true;
-        promoApply.disabled = true;
-      };
-
-      // Выделение выбранного тарифа
-      const updateSelectedTile = () => {
-        // Убираем выделение со всех плиток
-        document.querySelectorAll(".tile").forEach(tile => {
-          tile.classList.remove("selected");
-        });
-        
-        // Выделяем выбранную плитку
-        if (selectedMonths !== null) {
-          const selectedTile = document.querySelector(`.tile[data-months="${selectedMonths}"]`);
-          if (selectedTile) {
-            selectedTile.classList.add("selected");
-          }
-        }
-      };
-
-      // API функции
       const fetchConfig = async () => {
-        try {
-          const response = await fetch("/api/config");
-          const data = await response.json();
-          downloadLink = data.downloadLink;
-          return true;
-        } catch (error) {
-          console.error("Ошибка загрузки конфигурации:", error);
-          return false;
-        }
+        const response = await fetch("/api/config");
+        const data = await response.json();
+        downloadLink = data.downloadLink;
       };
 
       const initUser = async () => {
         const tg = window.Telegram?.WebApp;
-        
-        if (!tg) {
-          loader.textContent = "Откройте мини-приложение через Telegram";
-          disablePromoSection();
-          return;
-        }
+        tg?.ready?.();
+        tg?.expand?.();
+        const initData = tg?.initData || "";
+        const user = tg?.initDataUnsafe?.user;
 
-        tg.ready();
-        tg.expand();
-        
-        const user = tg.initDataUnsafe?.user;
-
-        if (!user || !user.id) {
-          loader.textContent = "Не удалось получить данные пользователя";
-          disablePromoSection();
+        if (!user) {
+          loader.textContent =
+            "Не удалось получить данные Telegram. Откройте мини-приложение через Telegram.";
+          // Отключаем промокод если пользователь не идентифицирован
+          promoToggle.disabled = true;
           return;
         }
 
         telegramId = user.id;
         isUserIdentified = true;
 
-        try {
-          const response = await fetch("/api/init", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ 
-              initData: tg.initData || "", 
-              user 
-            }),
-          });
+        const response = await fetch("/api/init", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ initData, user }),
+        });
 
-          const data = await response.json();
-          if (data.error) {
-            loader.textContent = data.error;
-            disablePromoSection();
-            return;
-          }
-
-          const storedUser = data.user;
-          currentHasKey = hasActiveKey(
-            storedUser?.subscription_key,
-            storedUser?.key_expiry
-          );
-          
-          if (currentHasKey) {
-            updateKeyUI(storedUser);
-          }
-          
-          const displayName = storedUser?.telegram_id
-            ? user.username
-              ? `@${user.username}`
-              : user.first_name || "друг"
-            : "друг";
-          welcomeMessage.textContent = `Добро пожаловать, ${displayName}`;
-          
-          // Активируем промокод только если пользователь идентифицирован
-          if (isUserIdentified) {
-            enablePromoSection();
-          }
-          
-          showWelcome();
-        } catch (error) {
-          console.error("Ошибка инициализации:", error);
-          loader.textContent = "Ошибка подключения к серверу";
-          disablePromoSection();
+        const data = await response.json();
+        if (data.error) {
+          loader.textContent = data.error;
+          promoToggle.disabled = true;
+          return;
         }
+
+        const storedUser = data.user;
+        currentHasKey = hasActiveKey(
+          storedUser?.subscription_key,
+          storedUser?.key_expiry
+        );
+        if (currentHasKey) {
+          updateKeyUI(storedUser);
+          // Прячем кнопку активации если уже есть ключ
+          activateKeyButton.style.display = "none";
+        }
+        const displayName = storedUser?.telegram_id
+          ? user.username
+            ? `@${user.username}`
+            : user.first_name || "друг"
+          : "друг";
+        welcomeMessage.textContent = `Добро пожаловать, ${displayName}`;
+        showWelcome();
+      };
+
+      const activateSubscription = async (months) => {
+        const response = await fetch("/api/pay", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ telegram_id: telegramId, months }),
+        });
+
+        const data = await response.json();
+        if (data.error) {
+          alert(data.error);
+          return null;
+        }
+
+        updateKeyUI({
+          subscription_key: data.key,
+          key_expiry: data.key_expiry,
+          device_count: 0,
+        });
+        currentHasKey = true;
+        activateKeyButton.style.display = "none";
+        showSection(true);
+        return data;
       };
 
       const startPayment = async (months) => {
@@ -539,125 +464,96 @@
           return;
         }
 
-        try {
-          const response = await fetch("/api/invoice", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ telegram_id: telegramId, months }),
+        const response = await fetch("/api/invoice", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ telegram_id: telegramId, months }),
+        });
+
+        const data = await response.json();
+        if (data.error) {
+          alert(data.error);
+          return;
+        }
+
+        const tg = window.Telegram?.WebApp;
+        if (tg?.openInvoice) {
+          tg.openInvoice(data.invoiceLink, async (status) => {
+            if (status === "paid") {
+              await activateSubscription(months);
+            } else if (status === "failed") {
+              alert("Оплата не прошла. Попробуйте еще раз.");
+            } else if (status === "cancelled") {
+              // Ничего не делаем при отмене
+            }
           });
-
-          const data = await response.json();
-          if (data.error) {
-            alert(data.error);
-            return;
-          }
-
-          const tg = window.Telegram?.WebApp;
-          if (tg?.openInvoice) {
-            tg.openInvoice(data.invoiceLink, async (status) => {
-              if (status === "paid") {
-                // После успешной оплаты обновляем UI
-                const userResponse = await fetch(`/api/user?telegram_id=${telegramId}`);
-                const userData = await userResponse.json();
-                if (userData.user) {
-                  updateKeyUI(userData.user);
-                  currentHasKey = true;
-                  showSection(true);
-                  alert("✅ Оплата прошла успешно! Ключ активирован.");
-                }
-              } else if (status === "failed") {
-                alert("Оплата не прошла. Попробуйте еще раз.");
-              } else if (status === "cancelled") {
-                // Пользователь отменил оплату - ничего не делаем
-              }
-            });
-          } else {
-            window.open(data.invoiceLink, "_blank");
-          }
-        } catch (error) {
-          console.error("Ошибка оплаты:", error);
-          alert("Ошибка при создании счета");
+        } else {
+          window.open(data.invoiceLink, "_blank");
         }
       };
 
-      // Обработчики событий
-      openMenuButton.addEventListener("click", () => {
-        showSection(currentHasKey);
-      });
-
-      activateKeyButton.addEventListener("click", () => {
-        if (selectedMonths === null) {
-          alert("Выберите тариф для активации");
-          return;
-        }
-        startPayment(selectedMonths);
-      });
-
-      // Обработчик выбора тарифа
-      priceGrid.addEventListener("click", (event) => {
+      // Обработчик для тарифов - только выбирает, не оплачивает
+      document.getElementById("price-grid").addEventListener("click", (event) => {
         const tile = event.target.closest(".tile");
-        if (!tile) return;
+        if (!tile || !telegramId) return;
 
         selectedMonths = Number(tile.dataset.months);
-        updateSelectedTile();
         
-        // Показываем информацию о выбранном тарифе
-        alert(`Выбран тариф: ${selectedMonths === 0 ? "Навсегда" : `${selectedMonths} месяцев`}\n\nНажмите "Активировать ключ" для оплаты`);
+        // Убираем выделение со всех плиток
+        document.querySelectorAll(".tile").forEach(t => {
+          t.style.borderColor = "rgba(255, 255, 255, 0.2)";
+        });
+        
+        // Выделяем выбранную плитку
+        tile.style.borderColor = "rgba(255, 255, 255, 0.6)";
+        
+        // Показываем сообщение о выборе
+        alert(`Выбран тариф: ${selectedMonths === 0 ? "Навсегда" : selectedMonths + " месяца"}\n\nНажмите "Активировать ключ" для оплаты`);
       });
 
-      copyKeyButton.addEventListener("click", async () => {
+      // Обработчик для кнопки "Активировать ключ"
+      activateKeyButton.addEventListener("click", async () => {
+        if (!selectedMonths) {
+          alert("Сначала выберите тариф");
+          return;
+        }
+        
+        await startPayment(selectedMonths);
+      });
+
+      document.getElementById("copy-key").addEventListener("click", async () => {
         if (!keyValue.textContent) return;
-        try {
-          await navigator.clipboard.writeText(keyValue.textContent);
-          alert("Ключ скопирован в буфер обмена");
-        } catch (error) {
-          console.error("Ошибка копирования:", error);
-          alert("Не удалось скопировать ключ");
-        }
+        await navigator.clipboard.writeText(keyValue.textContent);
+        alert("Ключ скопирован!");
       });
 
-      regenerateButton.addEventListener("click", async () => {
-        if (!telegramId) {
-          alert("Пользователь не идентифицирован");
+      document.getElementById("regenerate").addEventListener("click", async () => {
+        const response = await fetch("/api/regenerate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ telegram_id: telegramId }),
+        });
+
+        const data = await response.json();
+        if (data.error) {
+          alert(data.error);
           return;
         }
 
-        if (!confirm("Вы уверены, что хотите регенерировать ключ? Старый ключ перестанет работать.")) {
-          return;
-        }
-
-        try {
-          const response = await fetch("/api/regenerate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ telegram_id: telegramId }),
-          });
-
-          const data = await response.json();
-          if (data.error) {
-            alert(data.error);
-            return;
-          }
-
-          updateKeyUI({
-            subscription_key: data.key,
-            key_expiry: data.key_expiry,
-            device_count: 0,
-          });
-          alert("✅ Ключ успешно регенерирован");
-        } catch (error) {
-          console.error("Ошибка регенерации:", error);
-          alert("Ошибка при регенерации ключа");
-        }
+        updateKeyUI({
+          subscription_key: data.key,
+          key_expiry: data.key_expiry,
+          device_count: 0,
+        });
+        alert("Ключ успешно регенерирован!");
       });
 
-      // Управление промокодами
       promoToggle.addEventListener("click", () => {
         if (!isUserIdentified) {
           alert("Сначала войдите в систему");
           return;
         }
-
+        
         const isHidden = promoInput.hidden;
         promoInput.hidden = !isHidden;
         promoApply.hidden = !isHidden;
@@ -676,60 +572,50 @@
       });
 
       promoApply.addEventListener("click", async () => {
-        if (!promoInput.value.trim()) {
-          alert("Введите промокод");
+        if (!promoInput.value) return;
+        
+        if (!isUserIdentified) {
+          alert("Сначала войдите в систему");
+          return;
+        }
+        
+        const response = await fetch("/api/promo", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ telegram_id: telegramId, code: promoInput.value }),
+        });
+
+        const data = await response.json();
+        if (data.error) {
+          alert(data.error);
           return;
         }
 
-        if (!telegramId) {
-          alert("Пользователь не идентифицирован");
-          return;
-        }
-
-        try {
-          const response = await fetch("/api/promo", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ 
-              telegram_id: telegramId, 
-              code: promoInput.value.trim() 
-            }),
-          });
-
-          const data = await response.json();
-          if (data.error) {
-            alert(data.error);
-            return;
-          }
-
-          updateKeyUI({
-            subscription_key: data.key,
-            key_expiry: data.key_expiry,
-            device_count: 0,
-          });
-          currentHasKey = true;
-          showSection(true);
-          promoCancel.click();
-          alert(`✅ Промокод активирован! Доступ на ${data.months} месяцев`);
-        } catch (error) {
-          console.error("Ошибка промокода:", error);
-          alert("Ошибка при активации промокода");
-        }
+        updateKeyUI({
+          subscription_key: data.key,
+          key_expiry: data.key_expiry,
+          device_count: 0,
+        });
+        currentHasKey = true;
+        activateKeyButton.style.display = "none";
+        showSection(true);
+        promoCancel.click();
+        alert("Промокод успешно активирован!");
       });
 
-      downloadButton.addEventListener("click", () => {
-        if (!downloadLink) {
-          alert("Ссылка на скачивание не настроена");
-          return;
-        }
+      document.getElementById("download").addEventListener("click", () => {
+        if (!downloadLink) return;
         window.open(downloadLink, "_blank");
       });
 
-      accountButton.addEventListener("click", () => {
+      document.getElementById("account").addEventListener("click", () => {
         alert(expiryEl.textContent || "Нет активной подписки");
       });
 
-      // Инициализация приложения
+      openMenuButton.addEventListener("click", () => {
+        showSection(currentHasKey);
+      });
+
       (async () => {
         await fetchConfig();
         await initUser();
