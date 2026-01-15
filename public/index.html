@@ -310,7 +310,6 @@
           <button id="regenerate" class="button">Регенерировать ключ</button>
           <div class="muted" id="device-count">Устройств: 0</div>
           <button id="download" class="button">Скачать программу</button>
-          <button id="account" class="button secondary">Аккаунт</button>
           <div id="expiry" class="muted"></div>
         </div>
       </section>
@@ -401,7 +400,7 @@
 
         if (!user) {
           loader.textContent =
-            "Не удалось получить данные Telegram. Откройте мини-приложение через Telegram.";
+            "Не удалось получить данные Telegram. Откройте мини+приложение через Telegram.";
           // Отключаем промокод если пользователь не идентифицирован
           promoToggle.disabled = true;
           return;
@@ -612,10 +611,6 @@
       document.getElementById("download").addEventListener("click", () => {
         if (!downloadLink) return;
         window.open(downloadLink, "_blank");
-      });
-
-      document.getElementById("account").addEventListener("click", () => {
-        alert(expiryEl.textContent || "Нет активной подписки");
       });
 
       openMenuButton.addEventListener("click", () => {
