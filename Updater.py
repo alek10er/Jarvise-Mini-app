@@ -21,13 +21,14 @@ TABLE_NAME = "users"
 
 class StarfieldCanvas(ctk.CTkCanvas):
     """Canvas с анимацией звездного неба"""
-    def __init__(self, master, **kwargs):
+    def __init__(self, master, width, height, **kwargs):
         super().__init__(master, **kwargs)
-        self.width = 800
-        self.height = 600
+        self.width = width
+        self.height = height
         self.stars = []
         self.create_stars(100)
         self.animate()
+        self.bind("<Configure>", self.on_resize)
     
     def create_stars(self, count):
         """Создание звезд"""
@@ -82,6 +83,11 @@ class StarfieldCanvas(ctk.CTkCanvas):
         
         self.after(30, self.animate)
 
+    def on_resize(self, event):
+        """Обновление размеров холста"""
+        self.width = event.width
+        self.height = event.height
+
 class ModernActivationApp:
     def __init__(self):
         # Инициализация главного окна
@@ -91,15 +97,36 @@ class ModernActivationApp:
         # Настройка темы
         ctk.set_appearance_mode("dark")
         
-        # Полноэкранный режим
+        # Размер окна и центрирование
         screen_width = self.root.winfo_screenwidth()
         screen_height = self.root.winfo_screenheight()
         
-        # Окно на половину экрана
-        self.width = screen_width // 2
-        self.height = screen_height
+        self.width = 920
+        self.height = 600
         
-        self.root.geometry(f"{self.width}x{self.height}+{self.width//2}+0")
+        pos_x = (screen_width - self.width) // 2
+        pos_y = (screen_height - self.height) // 2
+        
+        self.root.geometry(f"{self.width}x{self.height}+{pos_x}+{pos_y}")
+        self.root.minsize(self.width, self.height)
+        self.root.resizable(False, False)
+        
+        self.colors = {
+            "bg": "#05070d",
+            "panel": "#0f141b",
+            "panel_border": "#1f2732",
+            "accent": "#3b82f6",
+            "accent_hover": "#2563eb",
+            "title": "#f8fafc",
+            "subtitle": "#9aa4b2",
+            "muted": "#7b8794",
+            "muted_dark": "#4b5563",
+            "input_bg": "#0b0f14",
+            "input_border": "#233042",
+            "button_text": "#f8fafc",
+            "status_ready": "#7b8794",
+        }
+        self.lang_animating = False
         
         # Словари для текстов
         self.texts = {
@@ -146,31 +173,42 @@ class ModernActivationApp:
     def create_ui(self):
         """Создание пользовательского интерфейса"""
         # Фрейм для звездного фона
-        self.bg_frame = ctk.CTkFrame(self.root, fg_color="#000000")
+        self.bg_frame = ctk.CTkFrame(self.root, fg_color=self.colors["bg"])
         self.bg_frame.pack(fill="both", expand=True)
         
         # Canvas с звездами
         self.star_canvas = StarfieldCanvas(
             self.bg_frame,
-            bg="#000000",
+            width=self.width,
+            height=self.height,
+            bg=self.colors["bg"],
             highlightthickness=0
         )
         self.star_canvas.pack(fill="both", expand=True)
         
+        # Карточка-контейнер
+        self.card_frame = ctk.CTkFrame(
+            self.star_canvas,
+            fg_color=self.colors["panel"],
+            border_color=self.colors["panel_border"],
+            border_width=1,
+            corner_radius=24
+        )
+        self.card_frame.place(relx=0.5, rely=0.5, anchor="center")
+        
         # Основной контейнер
         self.main_container = ctk.CTkFrame(
-            self.star_canvas,
-            fg_color="transparent",
-            bg_color="transparent"
+            self.card_frame,
+            fg_color="transparent"
         )
-        self.main_container.place(relx=0.5, rely=0.5, anchor="center")
+        self.main_container.pack(padx=50, pady=40)
         
         # Заголовок
         self.title_label = ctk.CTkLabel(
             self.main_container,
             text=self.texts[self.current_lang]["title"],
             font=("Montserrat", 36, "bold"),
-            text_color="#ffffff"
+            text_color=self.colors["title"]
         )
         self.title_label.pack(pady=(0, 5))
         
@@ -179,15 +217,15 @@ class ModernActivationApp:
             self.main_container,
             text=self.texts[self.current_lang]["subtitle"],
             font=("Montserrat", 14),
-            text_color="#a0a0a0"
+            text_color=self.colors["subtitle"]
         )
         self.subtitle_label.pack(pady=(0, 40))
         
         # Фрейм для выбора языка
         self.lang_frame = ctk.CTkFrame(
             self.main_container,
-            fg_color="#1a1a1a",
-            corner_radius=10
+            fg_color="#121822",
+            corner_radius=12
         )
         self.lang_frame.pack(pady=(0, 30))
         
@@ -195,7 +233,7 @@ class ModernActivationApp:
             self.lang_frame,
             text=self.texts[self.current_lang]["select_lang"],
             font=("Montserrat", 11, "bold"),
-            text_color="#808080"
+            text_color=self.colors["muted"]
         )
         self.lang_label.pack(side="left", padx=(15, 10), pady=10)
         
@@ -212,8 +250,9 @@ class ModernActivationApp:
             width=50,
             height=30,
             font=("Montserrat", 10, "bold"),
-            fg_color="#2a2a2a" if self.current_lang == "english" else "#1a1a1a",
-            hover_color="#3a3a3a",
+            fg_color=self.colors["accent"] if self.current_lang == "english" else "#1c2530",
+            hover_color=self.colors["accent_hover"],
+            text_color=self.colors["button_text"],
             command=lambda: self.set_language("english")
         )
         self.eng_btn.pack(side="left", padx=(0, 5))
@@ -224,8 +263,9 @@ class ModernActivationApp:
             width=50,
             height=30,
             font=("Montserrat", 10, "bold"),
-            fg_color="#2a2a2a" if self.current_lang == "russian" else "#1a1a1a",
-            hover_color="#3a3a3a",
+            fg_color=self.colors["accent"] if self.current_lang == "russian" else "#1c2530",
+            hover_color=self.colors["accent_hover"],
+            text_color=self.colors["button_text"],
             command=lambda: self.set_language("russian")
         )
         self.rus_btn.pack(side="left")
@@ -236,12 +276,12 @@ class ModernActivationApp:
             width=350,
             height=50,
             placeholder_text=self.texts[self.current_lang]["enter_code"],
-            placeholder_text_color="#666666",
+            placeholder_text_color="#5f6b7a",
             font=("Montserrat", 14),
-            text_color="#ffffff",
-            fg_color="#0a0a0a",
-            border_color="#333333",
-            corner_radius=8
+            text_color=self.colors["title"],
+            fg_color=self.colors["input_bg"],
+            border_color=self.colors["input_border"],
+            corner_radius=10
         )
         self.code_entry.pack(pady=(0, 20))
         
@@ -252,9 +292,10 @@ class ModernActivationApp:
             width=350,
             height=50,
             font=("Montserrat", 14, "bold"),
-            fg_color="#0066cc",
-            hover_color="#0055aa",
-            corner_radius=8,
+            fg_color=self.colors["accent"],
+            hover_color=self.colors["accent_hover"],
+            corner_radius=10,
+            text_color=self.colors["button_text"],
             command=self.activate
         )
         self.activate_btn.pack(pady=(0, 20))
@@ -264,7 +305,7 @@ class ModernActivationApp:
             self.main_container,
             text=self.texts[self.current_lang]["status_ready"],
             font=("Montserrat", 12),
-            text_color="#666666"
+            text_color=self.colors["status_ready"]
         )
         self.status_label.pack()
         
@@ -273,7 +314,7 @@ class ModernActivationApp:
             self.star_canvas,
             text=self.texts[self.current_lang]["copyright"],
             font=("Montserrat", 10),
-            text_color="#404040"
+            text_color=self.colors["muted_dark"]
         )
         self.copyright_label.place(relx=0.5, rely=0.95, anchor="center")
         
@@ -286,7 +327,7 @@ class ModernActivationApp:
             self.main_container,
             height=2,
             width=400,
-            bg="#000000",
+            bg=self.colors["panel"],
             highlightthickness=0
         )
         line_canvas.pack(pady=(10, 30))
@@ -294,7 +335,7 @@ class ModernActivationApp:
         # Градиент от прозрачного к синему и обратно
         for i in range(200):
             alpha = abs(i - 100) / 100  # 0 в центре, 1 по краям
-            color = self.interpolate_color("#000000", "#0066cc", alpha)
+            color = self.interpolate_color(self.colors["panel"], self.colors["accent"], alpha)
             line_canvas.create_line(i*2, 0, i*2, 2, fill=color)
     
     def interpolate_color(self, color1, color2, alpha):
@@ -310,9 +351,36 @@ class ModernActivationApp:
     
     def set_language(self, lang):
         """Установка языка"""
-        self.current_lang = lang
+        if self.lang_animating or lang == self.current_lang:
+            return
+        self.animate_language_change(lang)
+
+    def animate_language_change(self, lang):
+        """Плавная анимация смены языка"""
+        self.lang_animating = True
+        self.eng_btn.configure(state="disabled")
+        self.rus_btn.configure(state="disabled")
+        fade_target = self.colors["panel"]
+        targets = [
+            (self.title_label, self.colors["title"]),
+            (self.subtitle_label, self.colors["subtitle"]),
+            (self.lang_label, self.colors["muted"]),
+            (self.activate_btn, self.colors["button_text"]),
+            (self.status_label, self.colors["status_ready"]),
+            (self.copyright_label, self.colors["muted_dark"]),
+        ]
         
-        # Обновление текстов
+        self.animate_color_batch(
+            targets,
+            fade_target,
+            steps=8,
+            delay=25,
+            on_complete=lambda: self.apply_language(lang, targets, fade_target)
+        )
+
+    def apply_language(self, lang, targets, fade_target):
+        """Применение языка"""
+        self.current_lang = lang
         texts = self.texts[lang]
         
         self.title_label.configure(text=texts["title"])
@@ -320,12 +388,78 @@ class ModernActivationApp:
         self.lang_label.configure(text=texts["select_lang"])
         self.code_entry.configure(placeholder_text=texts["enter_code"])
         self.activate_btn.configure(text=texts["submit"])
-        self.status_label.configure(text=texts["status_ready"])
+        self.status_label.configure(
+            text=texts["status_ready"],
+            text_color=self.colors["status_ready"]
+        )
         self.copyright_label.configure(text=texts["copyright"])
         
         # Обновление кнопок языка
-        self.eng_btn.configure(fg_color="#2a2a2a" if lang == "english" else "#1a1a1a")
-        self.rus_btn.configure(fg_color="#2a2a2a" if lang == "russian" else "#1a1a1a")
+        self.eng_btn.configure(
+            fg_color=self.colors["accent"] if lang == "english" else "#1c2530"
+        )
+        self.rus_btn.configure(
+            fg_color=self.colors["accent"] if lang == "russian" else "#1c2530"
+        )
+        
+        self.animate_color_batch(
+            targets,
+            None,
+            steps=10,
+            delay=25,
+            on_complete=self.finish_language_animation,
+            start_color=fade_target
+        )
+
+    def finish_language_animation(self):
+        """Завершение анимации"""
+        self.lang_animating = False
+        self.eng_btn.configure(state="normal")
+        self.rus_btn.configure(state="normal")
+
+    def animate_color_batch(self, targets, target_color, steps, delay, on_complete=None, start_color=None):
+        """Пакетная анимация цветов"""
+        if steps <= 0:
+            if on_complete:
+                on_complete()
+            return
+        
+        def step(current_step):
+            progress = current_step / steps
+            for widget, original in targets:
+                start_hex = start_color or original
+                end_hex = target_color or original
+                start = self.hex_to_rgb(start_hex)
+                end = self.hex_to_rgb(end_hex)
+                color = self.rgb_to_hex(self.interpolate_rgb(start, end, progress))
+                if isinstance(widget, ctk.CTkButton):
+                    widget.configure(text_color=color)
+                else:
+                    widget.configure(text_color=color)
+            
+            if current_step < steps:
+                self.root.after(delay, lambda: step(current_step + 1))
+            else:
+                if on_complete:
+                    on_complete()
+        
+        step(0)
+
+    def hex_to_rgb(self, hex_color):
+        """HEX в RGB"""
+        return (int(hex_color[1:3], 16), int(hex_color[3:5], 16), int(hex_color[5:7], 16))
+
+    def rgb_to_hex(self, rgb_color):
+        """RGB в HEX"""
+        return f"#{rgb_color[0]:02x}{rgb_color[1]:02x}{rgb_color[2]:02x}"
+
+    def interpolate_rgb(self, start, end, alpha):
+        """Интерполяция RGB"""
+        return (
+            int(start[0] + (end[0] - start[0]) * alpha),
+            int(start[1] + (end[1] - start[1]) * alpha),
+            int(start[2] + (end[2] - start[2]) * alpha),
+        )
     
     def get_hwid(self):
         """Получение HWID устройства"""
@@ -440,7 +574,7 @@ class ModernActivationApp:
         error_text = self.texts[self.current_lang][error_type]
         self.root.after(0, lambda: self.status_label.configure(
             text=error_text,
-            text_color="#ff4444"
+            text_color="#ff5c5c"
         ))
     
     def show_welcome(self, first_name):
@@ -454,7 +588,7 @@ class ModernActivationApp:
         ))
         
         self.root.after(0, lambda: self.activate_btn.configure(
-            fg_color="#00aa00",
+            fg_color="#16a34a",
             text="✓ ACTIVATED"
         ))
         
@@ -466,7 +600,7 @@ class ModernActivationApp:
         self.root.after(0, lambda: self.activate_btn.configure(
             state="normal",
             text=self.texts[self.current_lang]["submit"],
-            fg_color="#0066cc"
+            fg_color=self.colors["accent"]
         ))
 
 def main():
