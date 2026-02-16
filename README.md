@@ -6,8 +6,8 @@
 
 Проект переведен под serverless‑деплой Vercel:
 
-- API и webhook обрабатываются через `server.js` (роутинг в `vercel.json`).
-- Статика отдается из папки `public`.
+- Все входящие роуты проксируются в `server.js` (настроено в `vercel.json`).
+- `server.js` сам отдает API/webhook и статику из папки `public` (включая `/`).
 
 ### Переменные окружения (Vercel Project Settings → Environment Variables)
 

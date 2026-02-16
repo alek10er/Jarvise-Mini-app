@@ -43,6 +43,10 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
 
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "index.html"));
+});
+
 const addMonths = (date, months) => {
   const newDate = new Date(date);
   newDate.setMonth(newDate.getMonth() + months);
