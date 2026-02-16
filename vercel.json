@@ -1,0 +1,34 @@
+{
+  "version": 2,
+  "builds": [
+    {
+      "src": "server.js",
+      "use": "@vercel/node"
+    }
+  ],
+  "routes": [
+    {
+      "src": "^/$",
+      "dest": "/public/index.html"
+    },
+    {
+      "src": "^/api/(.*)$",
+      "dest": "/server.js"
+    },
+    {
+      "src": "^/webhook/telegram$",
+      "dest": "/server.js"
+    },
+    {
+      "src": "^/health$",
+      "dest": "/server.js"
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "^/(.*)$",
+      "dest": "/public/$1"
+    }
+  ]
+}
