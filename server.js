@@ -4,6 +4,7 @@ const crypto = require("crypto");
 const { createClient } = require("@supabase/supabase-js");
 
 // Конфигурация
+// Настройка
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7551307559:AAFKc7EYf1R17RcsOFHKJIjIZdn5z-I5oA8";
 const TELEGRAM_PROVIDER_TOKEN = process.env.TELEGRAM_PROVIDER_TOKEN || "1744374395:TEST:a9851e4717ee25061a91";
 const SUPABASE_URL = process.env.SUPABASE_URL || "https://hikpmunrcmlqgjnzkmhd.supabase.co";
