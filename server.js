@@ -5,10 +5,14 @@ const { createClient } = require("@supabase/supabase-js");
 
 // Конфигурация
 // Настройка
-const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7551307559:AAFKc7EYf1R17RcsOFHKJIjIZdn5z-I5oA8";
-const TELEGRAM_PROVIDER_TOKEN = process.env.TELEGRAM_PROVIDER_TOKEN || "1744374395:TEST:a9851e4717ee25061a91";
-const SUPABASE_URL = process.env.SUPABASE_URL || "https://hikpmunrcmlqgjnzkmhd.supabase.co";
-const SUPABASE_KEY = process.env.SUPABASE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhpa3BtdW5yY21scWdqbnprbWhkIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc2ODE1MTg5NSwiZXhwIjoyMDgzNzI3ODk1fQ.duhORboSX6IDia80NdyCsNKa3_f7LsCqe0rkFG8XIDY";
+const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
+const TELEGRAM_PROVIDER_TOKEN = process.env.TELEGRAM_PROVIDER_TOKEN;
+const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+const SUPABASE_KEY =
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_KEY ||
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const DOWNLOAD_LINK = process.env.DOWNLOAD_LINK || "https://example.com/download";
 
 const PROMO_CODES = [
@@ -27,10 +31,21 @@ const PRICES = {
 };
 
 const app = express();
+
+if (!SUPABASE_URL || !SUPABASE_KEY) {
+  throw new Error(
+    "Supabase credentials are missing. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_KEY/SUPABASE_ANON_KEY)."
+  );
+}
+
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
+
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "index.html"));
+});
 
 const addMonths = (date, months) => {
   const newDate = new Date(date);
@@ -468,16 +483,20 @@ app.get("/health", (req, res) => {
   });
 });
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`VOICETECH сервер запущен на порту ${PORT}`);
-  console.log(`Bot Token: ${TELEGRAM_BOT_TOKEN ? "✓" : "✗"}`);
-  console.log(`Provider Token: ${TELEGRAM_PROVIDER_TOKEN ? "✓" : "✗"}`);
-  console.log(`Supabase: ${SUPABASE_URL ? "✓" : "✗"}`);
-  console.log(`Webhook URL должен быть установлен на: https://ваш-домен/webhook/telegram`);
-  console.log("\nЦены в Telegram Stars:");
-  console.log(`1 месяц: ${PRICES[1]/100} звезд (${PRICES[1]} единиц в API)`);
-  console.log(`3 месяца: ${PRICES[3]/100} звезд (${PRICES[3]} единиц в API)`);
-  console.log(`6 месяцев: ${PRICES[6]/100} звезд (${PRICES[6]} единиц в API)`);
-  console.log(`Пожизненно: ${PRICES[0]/100} звезд (${PRICES[0]} единиц в API)`);
-});
+if (!process.env.VERCEL) {
+  const PORT = process.env.PORT || 3000;
+  app.listen(PORT, () => {
+    console.log(`VOICETECH сервер запущен на порту ${PORT}`);
+    console.log(`Bot Token: ${TELEGRAM_BOT_TOKEN ? "✓" : "✗"}`);
+    console.log(`Provider Token: ${TELEGRAM_PROVIDER_TOKEN ? "✓" : "✗"}`);
+    console.log(`Supabase: ${SUPABASE_URL ? "✓" : "✗"}`);
+    console.log(`Webhook URL должен быть установлен на: https://ваш-домен/webhook/telegram`);
+    console.log("\nЦены в Telegram Stars:");
+    console.log(`1 месяц: ${PRICES[1] / 100} звезд (${PRICES[1]} единиц в API)`);
+    console.log(`3 месяца: ${PRICES[3] / 100} звезд (${PRICES[3]} единиц в API)`);
+    console.log(`6 месяцев: ${PRICES[6] / 100} звезд (${PRICES[6]} единиц в API)`);
+    console.log(`Пожизненно: ${PRICES[0] / 100} звезд (${PRICES[0]} единиц в API)`);
+  });
+}
+
+module.exports = app;
