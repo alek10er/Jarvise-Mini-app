@@ -1,15 +1,15 @@
 const express = require("express");
 const path = require("path");
 const crypto = require("crypto");
-const { createClient } = require("@supabase/supabase-js");
+const fs = require("fs/promises");
 
 // Конфигурация
 // Настройка
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7551307559:AAFKc7EYf1R17RcsOFHKJIjIZdn5z-I5oA8";
 const TELEGRAM_PROVIDER_TOKEN = process.env.TELEGRAM_PROVIDER_TOKEN || "1744374395:TEST:a9851e4717ee25061a91";
-const SUPABASE_URL = process.env.SUPABASE_URL || "https://hikpmunrcmlqgjnzkmhd.supabase.co";
-const SUPABASE_KEY = process.env.SUPABASE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhpa3BtdW5yY21scWdqbnprbWhkIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc2ODE1MTg5NSwiZXhwIjoyMDgzNzI3ODk1fQ.duhORboSX6IDia80NdyCsNKa3_f7LsCqe0rkFG8XIDY";
 const DOWNLOAD_LINK = process.env.DOWNLOAD_LINK || "https://example.com/download";
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
+const DB_FILE = process.env.DB_FILE || path.join(DATA_DIR, "users.json");
 
 const PROMO_CODES = [
   { code: "VOICETECH", months: 1 },
@@ -27,7 +27,44 @@ const PRICES = {
 };
 
 const app = express();
-const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+let database = { users: [] };
+
+const initStorage = async () => {
+  await fs.mkdir(path.dirname(DB_FILE), { recursive: true });
+
+  try {
+    const fileContent = await fs.readFile(DB_FILE, "utf8");
+    const parsed = JSON.parse(fileContent);
+    database = {
+      users: Array.isArray(parsed.users) ? parsed.users : [],
+    };
+  } catch (error) {
+    if (error.code !== "ENOENT") {
+      throw error;
+    }
+
+    await fs.writeFile(DB_FILE, JSON.stringify(database, null, 2), "utf8");
+  }
+};
+
+const persistStorage = async () => {
+  const tempFile = `${DB_FILE}.tmp`;
+  await fs.writeFile(tempFile, JSON.stringify(database, null, 2), "utf8");
+  await fs.rename(tempFile, DB_FILE);
+};
+
+const toPublicUser = (user) => ({
+  telegram_id: user.telegram_id,
+  first_name: user.first_name,
+  last_name: user.last_name,
+  subscription_key: user.subscription_key || null,
+  key_expiry: user.key_expiry || null,
+  device_count: Number(user.device_count) || 0,
+});
+
+const findUserIndex = (telegram_id) =>
+  database.users.findIndex((item) => Number(item.telegram_id) === Number(telegram_id));
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, "public")));
@@ -105,51 +142,50 @@ const createInvoiceLink = async ({ telegram_id, months, price }) => {
 };
 
 const upsertUser = async ({ telegram_id, first_name, last_name }) => {
-  const { error } = await supabase
-    .from("users")
-    .upsert(
-      {
-        telegram_id,
-        first_name,
-        last_name: last_name || "-",
-      },
-      { onConflict: "telegram_id" }
-    );
+  const index = findUserIndex(telegram_id);
 
-  if (error) {
-    console.error("Ошибка upsertUser:", error);
-    throw new Error(error.message);
+  if (index >= 0) {
+    database.users[index] = {
+      ...database.users[index],
+      first_name,
+      last_name: last_name || "-",
+    };
+  } else {
+    database.users.push({
+      telegram_id: Number(telegram_id),
+      first_name,
+      last_name: last_name || "-",
+      subscription_key: null,
+      key_expiry: null,
+      device_count: 0,
+    });
   }
+
+  await persistStorage();
 };
 
 const getUser = async (telegram_id) => {
-  const { data, error } = await supabase
-    .from("users")
-    .select("telegram_id, first_name, last_name, subscription_key, key_expiry, device_count")
-    .eq("telegram_id", telegram_id)
-    .maybeSingle();
-
-  if (error) {
-    console.error("Ошибка getUser:", error);
-    throw new Error(error.message);
+  const index = findUserIndex(telegram_id);
+  if (index < 0) {
+    return null;
   }
 
-  return data;
+  return toPublicUser(database.users[index]);
 };
 
 const saveKey = async ({ telegram_id, subscription_key, key_expiry }) => {
-  const { error } = await supabase
-    .from("users")
-    .update({ 
-      subscription_key, 
-      key_expiry 
-    })
-    .eq("telegram_id", telegram_id);
-
-  if (error) {
-    console.error("Ошибка saveKey:", error);
-    throw new Error(error.message);
+  const index = findUserIndex(telegram_id);
+  if (index < 0) {
+    throw new Error("Пользователь не найден");
   }
+
+  database.users[index] = {
+    ...database.users[index],
+    subscription_key,
+    key_expiry: key_expiry ? new Date(key_expiry).toISOString() : null,
+  };
+
+  await persistStorage();
 };
 
 // Верификация платежа от Telegram
@@ -258,6 +294,15 @@ app.get("/api/config", (req, res) => {
     botTokenConfigured: !!TELEGRAM_BOT_TOKEN,
     providerTokenConfigured: !!TELEGRAM_PROVIDER_TOKEN,
     prices: PRICES
+  });
+});
+
+app.get("/api/server-time", (req, res) => {
+  const now = new Date();
+  res.json({
+    nowIso: now.toISOString(),
+    unixMs: now.getTime(),
+    timezoneOffsetMinutes: now.getTimezoneOffset(),
   });
 });
 
@@ -442,12 +487,14 @@ app.get("/api/check-subscription", async (req, res) => {
     }
 
     const hasValidKey = user.subscription_key && user.subscription_key.startsWith("VOICETECH");
-    const isExpired = user.key_expiry && new Date(user.key_expiry) < new Date();
+    const serverNow = new Date();
+    const isExpired = user.key_expiry && new Date(user.key_expiry) < serverNow;
     
     return res.json({
       hasSubscription: hasValidKey && !isExpired,
       subscription_key: user.subscription_key,
       key_expiry: user.key_expiry,
+      server_time: serverNow.toISOString(),
       isExpired: isExpired,
       message: hasValidKey && !isExpired 
         ? "Подписка активна" 
@@ -460,24 +507,38 @@ app.get("/api/check-subscription", async (req, res) => {
 });
 
 app.get("/health", (req, res) => {
+  const now = new Date();
   res.json({ 
     status: "ok", 
     bot: TELEGRAM_BOT_TOKEN ? "configured" : "missing",
     provider: TELEGRAM_PROVIDER_TOKEN ? "configured" : "missing",
-    supabase: SUPABASE_URL ? "connected" : "missing"
+    storage: DB_FILE,
+    serverTime: now.toISOString(),
+    uptimeSec: Math.floor(process.uptime())
   });
 });
 
-const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-  console.log(`VOICETECH сервер запущен на порту ${PORT}`);
-  console.log(`Bot Token: ${TELEGRAM_BOT_TOKEN ? "✓" : "✗"}`);
-  console.log(`Provider Token: ${TELEGRAM_PROVIDER_TOKEN ? "✓" : "✗"}`);
-  console.log(`Supabase: ${SUPABASE_URL ? "✓" : "✗"}`);
-  console.log(`Webhook URL должен быть установлен на: https://ваш-домен/webhook/telegram`);
-  console.log("\nЦены в Telegram Stars:");
-  console.log(`1 месяц: ${PRICES[1]/100} звезд (${PRICES[1]} единиц в API)`);
-  console.log(`3 месяца: ${PRICES[3]/100} звезд (${PRICES[3]} единиц в API)`);
-  console.log(`6 месяцев: ${PRICES[6]/100} звезд (${PRICES[6]} единиц в API)`);
-  console.log(`Пожизненно: ${PRICES[0]/100} звезд (${PRICES[0]} единиц в API)`);
+const PORT = Number(process.env.PORT || process.env.APP_PORT || 3000);
+const HOST = process.env.HOST || "0.0.0.0";
+
+const startServer = async () => {
+  await initStorage();
+
+  app.listen(PORT, HOST, () => {
+    console.log(`VOICETECH сервер запущен на ${HOST}:${PORT}`);
+    console.log(`Bot Token: ${TELEGRAM_BOT_TOKEN ? "✓" : "✗"}`);
+    console.log(`Provider Token: ${TELEGRAM_PROVIDER_TOKEN ? "✓" : "✗"}`);
+    console.log(`Локальное хранилище: ${DB_FILE}`);
+    console.log(`Webhook URL должен быть установлен на: https://ваш-домен/webhook/telegram`);
+    console.log("\nЦены в Telegram Stars:");
+    console.log(`1 месяц: ${PRICES[1]/100} звезд (${PRICES[1]} единиц в API)`);
+    console.log(`3 месяца: ${PRICES[3]/100} звезд (${PRICES[3]} единиц в API)`);
+    console.log(`6 месяцев: ${PRICES[6]/100} звезд (${PRICES[6]} единиц в API)`);
+    console.log(`Пожизненно: ${PRICES[0]/100} звезд (${PRICES[0]} единиц в API)`);
+  });
+};
+
+startServer().catch((error) => {
+  console.error("Не удалось запустить сервер:", error);
+  process.exit(1);
 });

@@ -1,13 +1,12 @@
 {
   "name": "voicetech-mini-app",
   "version": "1.0.0",
-  "description": "Telegram Mini App VOICETECH (Express + Supabase)",
+  "description": "Telegram Mini App VOICETECH (Express + локальное JSON-хранилище)",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.45.4",
     "express": "^4.19.2"
   }
 }
