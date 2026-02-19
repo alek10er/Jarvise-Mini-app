@@ -350,6 +350,7 @@
       let currentHasKey = false;
       let selectedMonths = null;
       let isUserIdentified = false;
+      let paymentInProgress = false;
 
       const showSection = (hasKey) => {
         loader.style.display = "none";
@@ -439,27 +440,24 @@
         showWelcome();
       };
 
-      const activateSubscription = async (months) => {
-        const response = await fetch("/api/pay", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ telegram_id: telegramId, months }),
-        });
+      const refreshUserState = async () => {
+        if (!telegramId) return false;
 
+        const response = await fetch(`/api/user?telegram_id=${telegramId}`);
         const data = await response.json();
-        if (data.error) {
-          alert(data.error);
-          return null;
+        if (data.error || !data.user) {
+          return false;
         }
 
-        updateKeyUI({
-          subscription_key: data.key,
-          key_expiry: data.key_expiry,
-          device_count: 0,
-        });
-        currentHasKey = true;
-        showSection(true);
-        return data;
+        const active = hasActiveKey(data.user.subscription_key, data.user.key_expiry);
+        if (active) {
+          updateKeyUI(data.user);
+          currentHasKey = true;
+          showSection(true);
+          return true;
+        }
+
+        return false;
       };
 
       const startPayment = async (months) => {
@@ -468,31 +466,50 @@
           return;
         }
 
-        const response = await fetch("/api/invoice", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ telegram_id: telegramId, months }),
-        });
-
-        const data = await response.json();
-        if (data.error) {
-          alert(data.error);
+        if (paymentInProgress) {
+          alert("Платеж уже обрабатывается, подождите...");
           return;
         }
 
-        const tg = window.Telegram?.WebApp;
-        if (tg?.openInvoice) {
-          tg.openInvoice(data.invoiceLink, async (status) => {
-            if (status === "paid") {
-              await activateSubscription(months);
-            } else if (status === "failed") {
-              alert("Оплата не прошла. Попробуйте еще раз.");
-            } else if (status === "cancelled") {
-              // Ничего не делаем при отмене
-            }
+        paymentInProgress = true;
+        activateKeyButton.disabled = true;
+        activateKeyButton.textContent = "Создаем счет...";
+
+        try {
+          const response = await fetch("/api/invoice", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ telegram_id: telegramId, months }),
           });
-        } else {
-          window.open(data.invoiceLink, "_blank");
+
+          const data = await response.json();
+          if (data.error) {
+            alert(data.error);
+            return;
+          }
+
+          const tg = window.Telegram?.WebApp;
+          if (tg?.openInvoice) {
+            tg.openInvoice(data.invoiceLink, async (status) => {
+              if (status === "paid") {
+                activateKeyButton.textContent = "Проверяем оплату...";
+                setTimeout(async () => {
+                  const success = await refreshUserState();
+                  if (!success) {
+                    alert("Оплата получена, но ключ еще не выдан. Подождите 5-10 секунд и откройте меню снова.");
+                  }
+                }, 2500);
+              } else if (status === "failed") {
+                alert("Оплата не прошла. Попробуйте еще раз.");
+              }
+            });
+          } else {
+            window.open(data.invoiceLink, "_blank");
+          }
+        } finally {
+          paymentInProgress = false;
+          activateKeyButton.disabled = false;
+          activateKeyButton.textContent = "Активировать ключ";
         }
       };
 
