@@ -222,6 +222,47 @@
         font-size: 14px;
       }
 
+      .instructions-modal {
+        position: fixed;
+        inset: 0;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0, 0, 0, 0.75);
+        z-index: 20;
+        padding: 18px;
+      }
+
+      .instructions-modal.active {
+        display: flex;
+      }
+
+      .instructions-card {
+        width: min(820px, 100%);
+        max-height: 85vh;
+        overflow: auto;
+        padding: 24px;
+        border-radius: 22px;
+        background: rgba(18, 18, 18, 0.95);
+        border: 1px solid var(--border);
+      }
+
+      .instructions-card h2 {
+        margin: 0 0 12px;
+      }
+
+      .instructions-list {
+        display: grid;
+        gap: 10px;
+      }
+
+      .instructions-item {
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 14px;
+        background: rgba(255, 255, 255, 0.04);
+      }
+
       .back-button {
         margin-bottom: 16px;
         width: 100%;
@@ -322,9 +363,23 @@
             <button id="promo-apply" class="button">Активировать</button>
           </div>
         </div>
-        <a class="link" href="/FAQ.html">Инструкция</a>
+        <button id="open-instructions" class="link" type="button">Инструкция</button>
       </footer>
     </main>
+
+    <div id="instructions-modal" class="instructions-modal">
+      <div class="instructions-card">
+        <h2>Инструкция VOICETECH</h2>
+        <p class="muted">Открытие инструкции теперь не перезагружает мини‑приложение, поэтому подключение и платежи не зависают.</p>
+        <div class="instructions-list">
+          <div class="instructions-item">1. Откройте мини‑приложение внутри Telegram.</div>
+          <div class="instructions-item">2. Выберите тариф и нажмите «Активировать ключ».</div>
+          <div class="instructions-item">3. Подтвердите оплату Telegram Stars.</div>
+          <div class="instructions-item">4. После оплаты дождитесь обновления статуса и скопируйте ключ.</div>
+        </div>
+        <button id="close-instructions" class="button secondary" style="margin-top: 16px; width: 100%;">Закрыть</button>
+      </div>
+    </div>
 
     <script>
       const stateNoKey = document.getElementById("state-no-key");
@@ -344,6 +399,9 @@
       const activateKeyButton = document.getElementById("activate-key");
       const backToWelcomeButton = document.getElementById("back-to-welcome");
       const backToWelcomeFromKeyButton = document.getElementById("back-to-welcome-from-key");
+      const instructionsModal = document.getElementById("instructions-modal");
+      const openInstructionsButton = document.getElementById("open-instructions");
+      const closeInstructionsButton = document.getElementById("close-instructions");
 
       let telegramId = null;
       let downloadLink = "";
@@ -640,6 +698,20 @@
 
       backToWelcomeFromKeyButton.addEventListener("click", () => {
         showWelcome();
+      });
+
+      openInstructionsButton.addEventListener("click", () => {
+        instructionsModal.classList.add("active");
+      });
+
+      closeInstructionsButton.addEventListener("click", () => {
+        instructionsModal.classList.remove("active");
+      });
+
+      instructionsModal.addEventListener("click", (event) => {
+        if (event.target === instructionsModal) {
+          instructionsModal.classList.remove("active");
+        }
       });
 
       (async () => {
