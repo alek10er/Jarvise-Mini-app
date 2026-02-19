@@ -5,11 +5,12 @@ const { createClient } = require("@supabase/supabase-js");
 
 // Конфигурация
 // Настройка
-const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "7551307559:AAFKc7EYf1R17RcsOFHKJIjIZdn5z-I5oA8";
-const TELEGRAM_PROVIDER_TOKEN = process.env.TELEGRAM_PROVIDER_TOKEN || "1744374395:TEST:a9851e4717ee25061a91";
-const SUPABASE_URL = process.env.SUPABASE_URL || "https://hikpmunrcmlqgjnzkmhd.supabase.co";
-const SUPABASE_KEY = process.env.SUPABASE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imhpa3BtdW5yY21scWdqbnprbWhkIiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc2ODE1MTg5NSwiZXhwIjoyMDgzNzI3ODk1fQ.duhORboSX6IDia80NdyCsNKa3_f7LsCqe0rkFG8XIDY";
+const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || process.env.BOT_TOKEN || "";
+const TELEGRAM_PROVIDER_TOKEN = process.env.TELEGRAM_PROVIDER_TOKEN || process.env.PROVIDER_TOKEN || "";
+const SUPABASE_URL = process.env.SUPABASE_URL || "";
+const SUPABASE_KEY = process.env.SUPABASE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
 const DOWNLOAD_LINK = process.env.DOWNLOAD_LINK || "https://example.com/download";
+const PUBLIC_WEBHOOK_URL = process.env.PUBLIC_WEBHOOK_URL || "";
 
 const PROMO_CODES = [
   { code: "VOICETECH", months: 1 },
@@ -25,6 +26,14 @@ const PRICES = {
   6: 450,    // 4.5 звезды = 450 единиц
   0: 999,    // 9.99 звезд = 999 единиц
 };
+
+if (!TELEGRAM_BOT_TOKEN) {
+  throw new Error("Не задан TELEGRAM_BOT_TOKEN (или BOT_TOKEN)");
+}
+
+if (!SUPABASE_URL || !SUPABASE_KEY) {
+  throw new Error("Не заданы SUPABASE_URL и SUPABASE_KEY");
+}
 
 const app = express();
 const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -50,50 +59,53 @@ const generateKey = (months) => {
   return `VOICETECH${months}:${chunk}`;
 };
 
-const createInvoiceLink = async ({ telegram_id, months, price }) => {
-  if (!TELEGRAM_BOT_TOKEN) {
-    throw new Error("Не задан токен Telegram бота");
+const createTelegramRequest = async (method, payload) => {
+  const response = await fetch(
+    `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/${method}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+
+  const data = await response.json();
+  if (!data.ok) {
+    console.error(`Ошибка Telegram API (${method}):`, data);
+    throw new Error(data.description || `Telegram API error in ${method}`);
   }
 
-  if (!TELEGRAM_PROVIDER_TOKEN) {
-    throw new Error("Не задан токен платежного провайдера (PayMaster)");
-  }
+  return data.result;
+};
+
+const createInvoiceLink = async ({ telegram_id, months, price }) => {
 
   const description = months === 0 ? "Пожизненный доступ" : `Подписка на ${months} мес.`;
   const payload = `voicetech:${telegram_id}:${months}:${Date.now()}`;
 
   try {
-    // Для Telegram Stars цена должна быть умножена на 100
-    // 1 звезда = 100 единиц в API
-    const priceInStars = price; // price уже содержит правильное значение из PRICES
+    const priceInStars = price;
+    const isStarsPayment = true;
     
     console.log(`Creating invoice: ${months} months, price in API units: ${priceInStars}, real stars: ${priceInStars/100}`);
     
-    const response = await fetch(
-      `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/createInvoiceLink`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: "VOICETECH Premium",
-          description,
-          payload,
-          provider_token: TELEGRAM_PROVIDER_TOKEN,
-          currency: "XTR", // XTR - код валюты для Telegram Stars
-          prices: [{ label: description, amount: priceInStars }],
-        }),
-      }
-    );
+    const invoicePayload = {
+      title: "VOICETECH Premium",
+      description,
+      payload,
+      currency: "XTR",
+      prices: [{ label: description, amount: priceInStars }],
+    };
 
-    const data = await response.json();
-    
-    if (!data.ok) {
-      console.error("Ошибка создания инвойса:", data);
-      throw new Error(data.description || "Не удалось создать счет");
+    // Для Stars provider_token указывать не нужно.
+    if (!isStarsPayment && TELEGRAM_PROVIDER_TOKEN) {
+      invoicePayload.provider_token = TELEGRAM_PROVIDER_TOKEN;
     }
 
+    const invoiceLink = await createTelegramRequest("createInvoiceLink", invoicePayload);
+
     return { 
-      invoiceLink: data.result, 
+      invoiceLink,
       payload,
       priceInStars: priceInStars,
       priceInRealStars: priceInStars / 100
@@ -177,13 +189,9 @@ app.post("/webhook/telegram", async (req, res) => {
       }
       
       // Подтверждаем платеж
-      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/answerPreCheckoutQuery`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          pre_checkout_query_id: id,
-          ok: true
-        })
+      await createTelegramRequest("answerPreCheckoutQuery", {
+        pre_checkout_query_id: id,
+        ok: true,
       });
       
       return res.json({ ok: true });
@@ -218,14 +226,10 @@ app.post("/webhook/telegram", async (req, res) => {
       });
       
       // Отправляем уведомление пользователю
-      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          chat_id: from.id,
-          text: `✅ Оплата прошла успешно!\n\nВаш ключ: \`${key}\`\n\nДоступ активен: ${months === 0 ? 'пожизненно' : `до ${expiry.toLocaleDateString()}`}\n\nСкачать приложение: ${DOWNLOAD_LINK}`,
-          parse_mode: "Markdown"
-        })
+      await createTelegramRequest("sendMessage", {
+        chat_id: from.id,
+        text: `✅ Оплата прошла успешно!\n\nВаш ключ: \`${key}\`\n\nДоступ активен: ${months === 0 ? "пожизненно" : `до ${expiry.toLocaleDateString()}`}\n\nСкачать приложение: ${DOWNLOAD_LINK}`,
+        parse_mode: "Markdown",
       });
       
       return res.json({ ok: true });
@@ -237,14 +241,10 @@ app.post("/webhook/telegram", async (req, res) => {
     
     // Отправляем ошибку в pre_checkout_query если нужно
     if (req.body.pre_checkout_query) {
-      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/answerPreCheckoutQuery`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          pre_checkout_query_id: req.body.pre_checkout_query.id,
-          ok: false,
-          error_message: "Произошла ошибка при обработке платежа"
-        })
+      await createTelegramRequest("answerPreCheckoutQuery", {
+        pre_checkout_query_id: req.body.pre_checkout_query.id,
+        ok: false,
+        error_message: "Произошла ошибка при обработке платежа",
       });
     }
     
@@ -468,13 +468,33 @@ app.get("/health", (req, res) => {
   });
 });
 
+app.post("/api/set-webhook", async (req, res) => {
+  try {
+    const url = req.body.url || PUBLIC_WEBHOOK_URL;
+    if (!url) {
+      return res.status(400).json({ error: "Передайте публичный URL в body.url или PUBLIC_WEBHOOK_URL" });
+    }
+
+    const webhookUrl = `${String(url).replace(/\/$/, "")}/webhook/telegram`;
+    await createTelegramRequest("setWebhook", { url: webhookUrl });
+    return res.json({ success: true, webhookUrl });
+  } catch (error) {
+    console.error("Ошибка в /api/set-webhook:", error);
+    return res.status(500).json({ error: error.message });
+  }
+});
+
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
   console.log(`VOICETECH сервер запущен на порту ${PORT}`);
   console.log(`Bot Token: ${TELEGRAM_BOT_TOKEN ? "✓" : "✗"}`);
-  console.log(`Provider Token: ${TELEGRAM_PROVIDER_TOKEN ? "✓" : "✗"}`);
+  console.log(`Provider Token (для Stars не обязателен): ${TELEGRAM_PROVIDER_TOKEN ? "✓" : "✗"}`);
   console.log(`Supabase: ${SUPABASE_URL ? "✓" : "✗"}`);
-  console.log(`Webhook URL должен быть установлен на: https://ваш-домен/webhook/telegram`);
+  if (PUBLIC_WEBHOOK_URL) {
+    console.log(`Webhook URL (из PUBLIC_WEBHOOK_URL): ${PUBLIC_WEBHOOK_URL.replace(/\/$/, "")}/webhook/telegram`);
+  } else {
+    console.log("Webhook URL: задайте PUBLIC_WEBHOOK_URL или вызовите POST /api/set-webhook");
+  }
   console.log("\nЦены в Telegram Stars:");
   console.log(`1 месяц: ${PRICES[1]/100} звезд (${PRICES[1]} единиц в API)`);
   console.log(`3 месяца: ${PRICES[3]/100} звезд (${PRICES[3]} единиц в API)`);
